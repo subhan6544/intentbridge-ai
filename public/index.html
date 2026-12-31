@@ -3,59 +3,106 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Turn unclear requests into actionable prompts and check AI responses against your intent.">
-  <title>IntentBridge AI</title>
-  <link rel="stylesheet" href="/style.css">
-  <script src="/app.js" defer></script>
+  <meta name="description" content="Create a precise prompt, check an AI response and refine your request. Local processing by default.">
+  <title>IntentBridge AI · Prompt builder</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
 </head>
 <body>
   <header>
-    <div class="brand"><span class="mark" aria-hidden="true">I<span></span>B</span> <strong>IntentBridge<span class="accent"> AI</span></strong></div>
-    <div class="mode-control"><label for="mode">Processing</label><select id="mode"><option value="local">Local · no API</option><option value="claude" disabled>Claude · not configured</option></select></div>
-  </header>
-  <main>
-    <section class="intro">
-      <p class="eyebrow">Understand. Instruct. Verify.</p>
-      <h1>Make your intent clear.</h1>
-      <p>Start with the words you have. Turn them into a precise, verifiable instruction, then check what the AI actually delivered.</p>
-    </section>
-    <div class="workspace">
-      <section class="panel input-panel" aria-labelledby="request-heading">
-        <div class="panel-heading"><h2 id="request-heading">Your request</h2><button type="button" id="example" class="text-button">Try an example</button></div>
-        <label for="request">What do you want the AI to do?</label>
-        <textarea id="request" maxlength="8000" rows="6" placeholder="Make my game more realistic…"></textarea>
-        <div class="row">
-          <div class="field"><label for="domain">Task category</label><select id="domain"><option value="auto">Detect automatically</option><option value="game">Game development</option><option value="software">Software and coding</option><option value="research">Research and analysis</option><option value="creative">Writing and creative work</option><option value="general">General task</option></select></div>
-          <div class="field"><label for="target">Target assistant</label><select id="target"><option value="Any AI assistant">Any AI assistant</option><option value="Claude">Claude</option><option value="ChatGPT">ChatGPT</option><option value="Gemini">Gemini</option><option value="Coding agent">Coding agent</option></select></div>
-        </div>
-        <button class="button primary" id="analyze">Understand my request <span aria-hidden="true">→</span></button>
-        <p class="privacy" id="mode-note">Local mode uses deterministic templates. Your requests stay on this machine.</p>
-        <div id="clarification" hidden>
-          <div class="section-divider"></div>
-          <h2>Clarify your intent</h2>
-          <p class="muted" id="interpretation"></p>
-          <div id="questions"></div>
-          <button class="button primary" id="generate">Generate prompt <span aria-hidden="true">→</span></button>
-        </div>
-      </section>
-      <section class="panel output-panel" aria-labelledby="result-heading">
-        <div class="panel-heading"><h2 id="result-heading">Your improved prompt</h2><button type="button" id="copy-prompt" class="text-button" disabled>Copy</button></div>
-        <div id="initial" class="empty-state"><div class="empty-icon" aria-hidden="true">↳</div><h3>From idea to instruction</h3><p>Your structured prompt will appear here once your request and requirements are ready.</p></div>
-        <pre id="prompt-output" hidden></pre>
-        <div id="checklist" hidden><div class="section-divider"></div><h3>Quality checks included</h3><ul id="criteria"></ul></div>
-      </section>
-    </div>
-    <section class="panel review-panel" aria-labelledby="review-heading">
-      <div class="panel-heading"><div><h2 id="review-heading">Review the AI's response</h2><p class="muted">Paste the answer you received. Identify possible gaps and generate a follow-up.</p></div></div>
-      <label for="response">AI response</label><textarea id="response" maxlength="24000" rows="5" placeholder="Paste the response here…"></textarea>
-      <button class="button secondary" id="review">Review response <span aria-hidden="true">→</span></button>
-      <div id="review-result" hidden>
-        <div class="section-divider"></div><h3>Coverage screening</h3><p class="muted" id="limitation"></p><div id="findings"></div><div id="ai-review" hidden></div>
-        <div class="panel-heading corrective"><h3>Corrective prompt</h3><button class="text-button" id="copy-follow-up">Copy</button></div><pre id="follow-up"></pre>
+    <div class="wrap topbar">
+      <a class="brand" href="#builder" aria-label="IntentBridge AI home"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>IntentBridge<span>AI</span></a>
+      <nav aria-label="Workspace">
+        <a href="#builder" data-icon="pen">Builder</a>
+        <a href="#review" data-icon="check">Review</a>
+        <a href="#library" data-icon="bookmark">Saved<span id="count" hidden></span></a>
+      </nav>
+      <div class="tools">
+        <button id="privacy" class="quiet" data-icon="shield">Local mode</button>
+        <a data-icon="github" class="icon" href="https://github.com/subhan6544/intentbridge-ai" target="_blank" rel="noopener" aria-label="GitHub repository" title="GitHub repository"></a>
       </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <div><h1 id="title" tabindex="-1">Prompt builder</h1><p id="subtitle">Describe your idea and see your prompt take shape.</p></div>
+      <div class="actions">
+        <button class="secondary" id="examples" data-icon="layers">Examples</button>
+        <button class="secondary" id="new" data-icon="plus">New prompt</button>
+      </div>
+    </div>
+    <section id="builder" class="layout" aria-label="Build your prompt">
+      <div class="panel form">
+        <div class="spread">
+          <label for="request" class="large">Your idea</label>
+          <div class="domain"><span id="detected"></span><select id="domain" aria-label="Task category"><option value="auto">Auto-detect</option></select></div>
+        </div>
+        <div class="inputbox">
+          <textarea id="request" rows="3" maxlength="8000" placeholder="Describe what you want the AI to do…" required></textarea>
+          <div><button class="quiet compact" id="clear" data-icon="x">Clear</button><small id="characters"></small></div>
+        </div>
+        <fieldset><legend id="focus-title"></legend><div class="choices" id="focus"></div></fieldset>
+        <div class="field"><label for="context" id="context-label">Project context</label>
+          <input id="context" maxlength="4000" autocomplete="off"></div>
+        <div class="field"><label for="constraints">Requirements <span>One per line</span></label>
+          <textarea id="constraints" maxlength="4000" rows="2" placeholder="What must the answer include or preserve?"></textarea></div>
+        <details id="extra"><summary data-icon="sliders">More details</summary>
+          <div class="field"><label for="goal">Desired outcome</label><input id="goal" maxlength="4000" placeholder="What should the finished work look like?"></div>
+          <div class="field"><label for="success">How will you check the result?</label><textarea id="success" rows="2" maxlength="4000" placeholder="Add a success criterion on each line"></textarea></div>
+        </details>
+        <div class="settings">
+          <div><label for="target">Target assistant</label><select id="target"></select></div>
+          <div><label for="length">Prompt length</label><select id="length"></select></div>
+        </div>
+        <button class="secondary cloud" id="refine" data-icon="spark" hidden>Refine with Claude</button>
+        <p class="error" id="input-error" role="alert" hidden></p>
+      </div>
+      <article class="panel preview">
+        <div class="landscape">
+          <canvas id="bridge" width="800" height="238" aria-hidden="true"></canvas>
+          <div><h2>Generated prompt</h2><p id="stats"></p></div>
+        </div>
+        <div id="output" class="paper" tabindex="0" aria-label="Generated prompt text"></div>
+        <div class="tray">
+          <div class="actions">
+            <button id="save" class="quiet" data-icon="bookmark">Save</button>
+            <button id="download" class="icon" data-icon="download" title="Download Markdown" aria-label="Download Markdown"></button>
+            <button id="expand" class="icon" data-icon="expand" title="Expand prompt" aria-label="Expand prompt"></button>
+          </div>
+          <button id="copy" class="primary" data-icon="copy">Copy prompt</button>
+        </div>
+      </article>
     </section>
-    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <section id="review" class="layout" hidden aria-label="Review an answer">
+      <div class="panel form">
+        <div class="spread"><h2>Original request</h2><a href="#builder" data-icon="pen" class="quiet">Edit brief</a></div>
+        <p id="summary"></p>
+        <div class="field"><label for="reply">AI response</label><textarea id="reply" rows="11" maxlength="24000" placeholder="Paste the answer you received here…"></textarea></div>
+        <div class="actions review-buttons">
+          <button id="review-now" class="primary" data-icon="check">Review response</button>
+          <button id="ai-review" class="secondary" data-icon="spark" hidden>Ask Claude</button>
+        </div>
+        <p class="note">Local review checks wording, intent signals and simple word limits. It cannot verify that work was done.</p>
+      </div>
+      <article class="panel results">
+        <div class="spread"><h2>Review findings</h2><span id="gap-count"></span></div>
+        <div id="evidence"></div>
+        <div id="correction" hidden>
+          <div class="spread"><h3>Follow-up prompt</h3><button id="copy-fix" class="secondary" data-icon="copy">Copy</button></div>
+          <div id="fix"></div>
+        </div>
+      </article>
+    </section>
+    <section id="library" hidden aria-label="Saved prompts">
+      <input type="search" id="search" placeholder="Search saved prompts…" aria-label="Search saved prompts">
+      <div id="saved-list"></div>
+    </section>
+    <footer id="foot"><span data-icon="shield">Processed in this browser</span><a href="#review">Review an AI response <span data-icon="arrow"></span></a></footer>
   </main>
-  <footer>IntentBridge AI · Open-source MVP <span>Local-first • No data retention by the application</span></footer>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="spread"><h2 id="dialog-title"></h2><button class="icon" id="close" data-icon="x" aria-label="Close"></button></div>
+    <div id="dialog-body"></div><div id="dialog-actions" class="actions"></div>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>

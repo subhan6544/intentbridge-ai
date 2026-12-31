@@ -1,114 +1,390 @@
+import { profiles, examples } from './profiles.js';
+import { analyze, detect, generatePrompt, reviewResponse, lengths, targets } from './engine.js';
+import { icon, drawBridge } from './art.js';
+
 const $ = id => document.getElementById(id);
-let questionList = [];
-let busy = false;
-
-async function request(action, body) {
-  const res = await fetch(`/api/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Request failed.');
-  return data;
-}
-
-function currentInput() {
-  return { request: $('request').value, domain: $('domain').value, target: $('target').value, mode: $('mode').value, answers: Object.fromEntries(questionList.map(q => [q.id, $(`answer-${q.id}`)?.value || ''])) };
-}
-
-function status(message, error = false) {
-  $('status').textContent = message;
-  $('status').classList.toggle('error', error);
-}
-
-async function run(action, work) {
-  if (busy) return;
-  busy = true;
-  for (const id of ['analyze', 'generate', 'review']) $(id).disabled = true;
-  status(action);
-  try { await work(); }
-  catch (err) { status(err.message, true); }
-  finally { busy = false; for (const id of ['analyze', 'generate', 'review']) $(id).disabled = false; }
-}
-
-function make(tag, text, className) {
+const el = (tag, text, className) => {
   const node = document.createElement(tag);
   if (text) node.textContent = text;
   if (className) node.className = className;
   return node;
+};
+const button = (label, fn, style = 'secondary', symbol) => {
+  const b = el('button',label,style);
+  if (symbol) b.prepend(icon(symbol));
+  b.onclick = fn;
+  return b;
+};
+const options = (id,values) => values.forEach(v => $(id).add(new Option(v,v)));
+const answerFields = ['context','constraints','success','goal'];
+const pages = {
+  builder:['Prompt builder','Describe your idea and see your prompt take shape.'],
+  review:['Response review','Compare an answer with your requirements and get a focused follow-up.'],
+  library:['Saved prompts','Drafts you chose to save in this browser.']
+};
+const storageKey = 'intentbridge.saved.v1';
+const statusNames = {
+  mentioned:'Mentioned', 'not-evidenced':'No match', planned:'Planned', partial:'Partial match',
+  'check-context':'Check wording', 'within-limit':'Within limit', 'over-limit':'Over limit'
+};
+let focusIds, category, active, toastTimer, draftId, revision = 0, demo;
+let pending, claudeEnabled = false, saved = [];
+
+document.querySelectorAll('[data-icon]').forEach(node => node.prepend(icon(node.dataset.icon)));
+drawBridge($('bridge'));
+options('target',targets);
+options('length',lengths);
+for (const [key,p] of Object.entries(profiles)) $('domain').add(new Option(p.label,key));
+
+function toast(text) {
+  clearTimeout(toastTimer);
+  $('toast').textContent = text;
+  $('toast').hidden = false;
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 3900);
 }
 
-function resetResults() {
-  $('clarification').hidden = true;
-  $('initial').hidden = false;
-  $('prompt-output').hidden = true;
-  $('prompt-output').textContent = '';
-  $('copy-prompt').disabled = true;
-  $('checklist').hidden = true;
-  $('review-result').hidden = true;
-  $('questions').replaceChildren();
-  questionList = [];
-  status('');
+function dialog(title,content,actions=[],wide=false) {
+  const modal = $('dialog');
+  $('dialog-title').textContent = title;
+  $('dialog-body').replaceChildren(...content);
+  $('dialog-actions').replaceChildren(...actions);
+  modal.classList.toggle('wide',wide);
+  if (!modal.open) modal.showModal();
+  $('dialog-body').scrollTop = 0;
 }
+const closeDialog = () => $('dialog').close();
+$('close').onclick = closeDialog;
+$('dialog').onclick = event => {
+  if (event.target !== $('dialog')) return;
+  const box = event.target.getBoundingClientRect();
+  if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closeDialog();
+};
 
-$('request').addEventListener('input', resetResults);
-$('domain').addEventListener('change', resetResults);
-$('target').addEventListener('change', () => { $('prompt-output').hidden = true; $('initial').hidden = false; $('copy-prompt').disabled = true; });
-$('mode').addEventListener('change', () => {
-  resetResults();
-  $('mode-note').textContent = $('mode').value === 'claude' ? 'Claude mode sends your request, answers and response to Anthropic when you run an action. API charges may apply. Do not include secrets.' : 'Local mode uses deterministic templates. Your requests stay on this machine.';
-});
-$('example').addEventListener('click', () => {
-  $('request').value = 'I am building a 3D game. Make the movement, collisions and environment feel more realistic, like the real world.';
-  $('domain').value = 'auto'; resetResults(); $('request').focus();
-});
-
-$('analyze').addEventListener('click', () => run('Understanding your request…', async () => {
-  resetResults();
-  const result = await request('analyze', currentInput());
-  $('interpretation').textContent = result.aiAnalysis || result.interpretation;
-  questionList = result.questions;
-  const questions = $('questions');
-  for (const q of questionList) {
-    const wrap = make('div', '', 'question');
-    const label = make('label', q.label); label.htmlFor = `answer-${q.id}`;
-    const help = make('p', q.question, 'muted');
-    const input = make('textarea'); input.id = label.htmlFor; input.rows = 2; input.maxLength = 4000; input.placeholder = 'Optional — leave blank to keep this unresolved';
-    wrap.append(label, help, input); questions.append(wrap);
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); }
+  catch {
+    const area = el('textarea');
+    area.value = text;
+    area.readOnly = true;
+    area.rows = 10;
+    area.setAttribute('aria-label','Text to copy');
+    dialog('Select and copy manually',[area]);
+    area.select();
   }
-  $('clarification').hidden = false;
-  status('Request analyzed. Answer what you know; unanswered fields will stay explicit.');
-}));
-
-$('generate').addEventListener('click', () => run('Generating your prompt…', async () => {
-  const result = await request('prompt', currentInput());
-  $('prompt-output').textContent = result.prompt;
-  $('initial').hidden = true; $('prompt-output').hidden = false; $('copy-prompt').disabled = false;
-  $('criteria').replaceChildren(...result.criteria.map(c => make('li', c.title)));
-  $('checklist').hidden = false;
-  status(`Prompt generated using ${result.mode === 'claude' ? 'Claude' : 'local templates'}.`);
-}));
-
-$('review').addEventListener('click', () => run('Reviewing the supplied response…', async () => {
-  const result = await request('review', { ...currentInput(), response: $('response').value });
-  $('limitation').textContent = result.limitation;
-  $('findings').replaceChildren(...result.findings.map(f => {
-    const row = make('div', '', 'finding');
-    const info = make('div'); info.append(make('strong', f.title), make('p', f.evidence.length ? `Terms found: ${f.evidence.join(', ')}` : 'No matching terms in the supplied response.'));
-    row.append(info, make('span', f.status === 'mentioned' ? 'Mentioned' : 'Not evidenced', `tag${f.status === 'mentioned' ? '' : ' missing'}`)); return row;
-  }));
-  $('ai-review').replaceChildren(); $('ai-review').hidden = !result.aiAnalysis;
-  if (result.aiAnalysis) $('ai-review').append(make('h3', 'Claude assessment'), make('pre', result.aiAnalysis));
-  $('follow-up').textContent = result.followUp;
-  $('review-result').hidden = false;
-  status('Review completed. Verify actual work and test results independently.');
-}));
-
-async function copy(id) {
-  const value = $(id).textContent;
-  if (!value) return;
-  try { await navigator.clipboard.writeText(value); status('Copied to clipboard.'); }
-  catch { status('Clipboard access failed. Select the text and copy manually.', true); }
 }
-$('copy-prompt').addEventListener('click', () => copy('prompt-output'));
-$('copy-follow-up').addEventListener('click', () => copy('follow-up'));
-fetch('/api/status').then(r => r.json()).then(data => {
-  if (data.claudeConfigured) { $('mode').options[1].disabled = false; $('mode').options[1].textContent = 'Claude · API'; }
-}).catch(() => status('Could not check server status. Local mode may be unavailable.', true));
+
+function empty(title,caption,symbol) {
+  const node = el('div','','empty');
+  node.append(icon(symbol),el('h3',title),el('p',caption));
+  return node;
+}
+
+function values() {
+  return {
+    request:$('request').value, domain:$('domain').value, target:$('target').value,
+    length:$('length').value, answers:Object.fromEntries(answerFields.map(id=>[id,$(id).value])),
+    ...(focusIds ? {focus:[...focusIds]} : {})
+  };
+}
+
+function invalidateReview() {
+  $('correction').hidden = true;
+  $('fix').textContent = '';
+  $('gap-count').textContent = '';
+  $('evidence').replaceChildren(empty('Ready to check','Paste a response to see which requirements it addresses and where it needs work.','check'));
+}
+
+function cancelPending() {
+  revision++;
+  pending?.abort();
+  pending = undefined;
+  $('refine').textContent = 'Refine with Claude';
+  $('refine').prepend(icon('spark'));
+  $('ai-review').textContent = 'Ask Claude';
+  $('ai-review').prepend(icon('spark'));
+}
+
+function renderFocus(key, selected) {
+  const profile = profiles[key];
+  $('detected').textContent = $('domain').value === 'auto' ? 'Auto · ' + profile.label : profile.label;
+  $('context-label').textContent = profile.context;
+  $('context').placeholder = profile.hint;
+  const realism = /realis|lifelike|real[ -]world/i.test($('request').value);
+  $('focus-title').textContent = key === 'game' && realism ? 'What should feel more realistic?' : profile.question;
+  const signature = key + '|' + selected.join(',');
+  if ($('focus').dataset.signature === signature) return;
+  $('focus').dataset.signature = signature;
+  $('focus').replaceChildren(...profile.options.map(option => {
+    const on = selected.includes(option.id);
+    const b = button(option.name, () => {
+      demo = undefined;
+      focusIds = on ? selected.filter(id => id !== option.id) : [...selected,option.id];
+      update();
+      $('focus').querySelector('[data-id="' + option.id + '"]').focus({preventScroll:true});
+    },'',on ? 'tick' : 'plus');
+    b.dataset.id = option.id;
+    b.setAttribute('aria-pressed',String(on));
+    b.title = option.action;
+    return b;
+  }));
+}
+
+function renderPrompt() {
+  const out = $('output');
+  out.replaceChildren();
+  const valid = Boolean(active);
+  for (const id of ['copy','download','save','expand','review-now','refine','ai-review']) $(id).disabled = !valid;
+  if (!valid) {
+    $('stats').textContent = 'Waiting for an idea';
+    out.append(empty('Start with a request','Write a rough idea or load an example to see a prompt here.','pen'));
+    return;
+  }
+  const count = active.prompt.trim().split(/\s+/).length;
+  $('stats').textContent = count + ' words · ' + (active.mode === 'claude' ? 'Claude revision' : active.length);
+  if (active.mode === 'claude' || active.target === 'Claude') {
+    out.append(el('p',active.prompt,'plain'));
+  } else {
+    for (const {heading,text} of active.sections) {
+      out.append(el('h3',heading));
+      if (text.startsWith('- ') && text.split('\n').every(line=>line.startsWith('- '))) {
+        const list = el('ul');
+        for (const item of text.split('\n')) list.append(el('li',item.slice(2)));
+        out.append(list);
+      } else out.append(el('p',text));
+    }
+  }
+  out.scrollTop = 0;
+}
+
+function update() {
+  cancelPending();
+  invalidateReview();
+  const raw = values();
+  const key = raw.domain === 'auto' ? detect(raw.request.trim(),raw.answers.context) : raw.domain;
+  if (category !== key) {
+    if (category) { focusIds = undefined; delete raw.focus; }
+    category = key;
+  }
+  $('characters').textContent = raw.request.length.toLocaleString('en-US') + ' / 8,000';
+  $('clear').disabled = !raw.request;
+  $('input-error').hidden = true;
+  active = null;
+  if (raw.request.trim()) {
+    try { active = generatePrompt(raw); }
+    catch (err) { $('input-error').textContent = err.message; $('input-error').hidden = false; }
+  }
+  renderFocus(key,active?.focus || focusIds || []);
+  renderPrompt();
+  $('summary').textContent = active ? [active.request,...Object.values(active.answers).filter(Boolean)].join('\n') : 'Start in Builder and add your request first.';
+  $('foot').firstElementChild.hidden = false;
+}
+
+function load(data={}, savedItem, navigate=true) {
+  category = undefined;
+  focusIds = data.focus ? [...data.focus] : undefined;
+  $('domain').value = data.domain ?? 'auto';
+  $('request').value = data.request || '';
+  $('reply').value = '';
+  for (const id of answerFields) $(id).value = data.answers?.[id] || '';
+  $('extra').open = Boolean($('goal').value || $('success').value);
+  $('target').value = data.target || targets[0];
+  $('length').value = data.length || 'Balanced';
+  draftId = savedItem?.id;
+  demo = examples.includes(data) ? data : undefined;
+  update();
+  if (savedItem?.mode === 'claude' && active) {
+    active = {...active,mode:'claude',prompt:savedItem.prompt};
+    renderPrompt();
+    $('foot').firstElementChild.hidden=true;
+  }
+  if (navigate && location.hash !== '#builder') location.hash = 'builder';
+}
+
+function replaceDraft(next) {
+  if ((demo && !$('reply').value) || ![...answerFields,'request','reply'].some(id=>$(id).value)) return next();
+  dialog('Replace current draft?', [el('p','Unsaved edits and the pasted response will be cleared.')], [
+    button('Cancel',closeDialog), button('Replace',()=>{ closeDialog(); next(); },'primary')
+  ]);
+}
+
+$('examples').onclick = () => dialog('Choose an example',examples.map(item => {
+  const b = button(item.name,()=>{ closeDialog(); replaceDraft(()=>load(item)); },'sample');
+  b.append(el('small',item.request));
+  return b;
+}));
+$('new').onclick = () => replaceDraft(()=>{ load(); $('request').focus(); });
+$('clear').onclick = () => {
+  if (demo) load(); else { $('request').value=''; focusIds=undefined; update(); }
+  $('request').focus();
+};
+for (const id of ['request','domain','target','length',...answerFields]) {
+  $(id).addEventListener(['domain','target','length'].includes(id) ? 'change' : 'input', () => {
+    if (id === 'request' && demo && !($('request').value.startsWith(demo.request.slice(0,10)))) {
+      answerFields.forEach(k=>$(k).value='');
+      focusIds = undefined;
+    }
+    demo = undefined;
+    if (id === 'domain') focusIds = undefined;
+    update();
+  });
+}
+$('copy').onclick = () => copy(active.prompt);
+$('expand').onclick = () => dialog('Exact prompt',[el('div',active.prompt,'plain')],[
+  button('Copy prompt',()=>{ closeDialog(); copy(active.prompt); },'primary','copy')],true);
+$('download').onclick = () => {
+  const file = new Blob([active.prompt+'\n'],{type:'text/markdown;charset=utf-8'});
+  const link = el('a');
+  link.href=URL.createObjectURL(file);
+  link.download='intentbridge-'+active.domain+'.md';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+
+function runReview(result) {
+  if (!active) return toast('Add a request in Builder first.');
+  if (!$('reply').value.trim()) { $('reply').focus(); return toast('Paste an AI response first.'); }
+  const review = result || reviewResponse({...values(),response:$('reply').value});
+  const container = $('evidence');
+  container.replaceChildren();
+  $('gap-count').textContent = review.gapCount + (review.gapCount===1?' point to check':' points to check');
+  if (review.aiAnalysis) container.append(el('div',review.aiAnalysis,'plain assessment'));
+  for (const f of review.findings) {
+    const row=el('div','','finding');
+    const head=el('div','','spread');
+    head.append(el('strong',(f.optional?'Optional · ':'')+f.title),el('span',statusNames[f.status],'flag '+f.status));
+    row.append(head);
+    if (f.excerpt) row.append(el('p',f.line ? 'Line '+f.line+' · “'+f.excerpt+'”' : f.excerpt));
+    else if (!f.explicit) row.append(el('p',f.check || f.instruction));
+    container.append(row);
+  }
+  $('correction').hidden=false;
+  $('fix').textContent=review.followUp;
+  if (matchMedia('(max-width:850px)').matches) $('evidence').parentElement.scrollIntoView({block:'start'});
+}
+$('review-now').onclick = ()=>{ cancelPending(); runReview(); };
+$('reply').oninput = ()=>{ cancelPending(); invalidateReview(); };
+$('copy-fix').onclick = ()=>copy($('fix').textContent);
+
+function readSaved() {
+  try {
+    const data = JSON.parse(localStorage.getItem(storageKey)||'[]');
+    if (!Array.isArray(data)) throw new Error();
+    for (const row of data) {
+      if (!row || typeof row.id!=='string' || typeof row.prompt!=='string' || !row.input) throw new Error();
+      analyze(row.input);
+    }
+    saved = data;
+    return true;
+  } catch { toast('Saved prompts are unavailable. Check browser storage permissions.'); return false; }
+}
+function commitSaved(rows) {
+  try { localStorage.setItem(storageKey,JSON.stringify(rows)); }
+  catch { toast('Could not save locally. Download the prompt instead.'); return false; }
+  saved=rows;
+  renderLibrary();
+  return true;
+}
+$('save').onclick = () => {
+  if (!active || !readSaved()) return;
+  const item = {id:draftId || crypto.randomUUID?.() || String(Date.now()), input:values(), prompt:active.prompt, mode:active.mode, date:Date.now()};
+  const rows=saved.filter(s=>s.id!==item.id);
+  if (rows.length>=50) return toast('Saved prompts are full. Remove a draft before saving another.');
+  if (commitSaved([item,...rows])) {
+    draftId=item.id;
+    toast('Saved in this browser');
+  }
+};
+function renderLibrary() {
+  $('count').textContent=saved.length;
+  $('count').hidden=!saved.length;
+  const query=$('search').value.toLowerCase().trim();
+  const list=$('saved-list');
+  list.replaceChildren();
+  for (const item of saved) {
+    if (!item.prompt.toLowerCase().includes(query) && !item.input.request.toLowerCase().includes(query)) continue;
+    const card=el('article','','panel saved-card');
+    const top=el('div','','spread');
+    const remove=button('',()=>dialog('Delete saved prompt?', [el('p',item.input.request)], [
+      button('Cancel',closeDialog),button('Delete',()=>{
+        closeDialog();
+        if (readSaved() && commitSaved(saved.filter(s=>s.id!==item.id)) && draftId===item.id) draftId=undefined;
+      },'primary')
+    ]),'icon','trash');
+    remove.setAttribute('aria-label','Delete '+item.input.request.slice(0,50));
+    top.append(el('small',new Date(item.date).toLocaleDateString()+' · '+item.input.target),remove);
+    const actions=el('div','','spread');
+    actions.append(button('Open',()=>replaceDraft(()=>load(item.input,item)),'secondary','pen'),button('Copy',()=>copy(item.prompt),'quiet','copy'));
+    card.append(top,el('h3',item.input.request),actions);
+    list.append(card);
+  }
+  if (!list.childElementCount) list.append(empty(saved.length?'No matches':'No saved prompts yet',saved.length?'Try another search.':'Save a prompt in Builder to return to it here.','bookmark'));
+}
+$('search').oninput=renderLibrary;
+window.addEventListener('storage',()=>{ if (readSaved()) renderLibrary(); });
+
+function page() {
+  const name=Object.hasOwn(pages,location.hash.slice(1)) ? location.hash.slice(1) : 'builder';
+  for (const key of Object.keys(pages)) {
+    $(key).hidden=key!==name;
+    const a=document.querySelector('nav a[href="#'+key+'"]');
+    if (key===name) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current');
+  }
+  $('foot').hidden=name!=='builder';
+  $('title').textContent=pages[name][0];
+  $('subtitle').textContent=pages[name][1];
+  document.title=pages[name][0]+' · IntentBridge AI';
+  if (name==='library') renderLibrary();
+  if (name==='builder') $('foot').firstElementChild.hidden=active?.mode==='claude';
+  window.scrollTo(0,0);
+}
+window.onhashchange=()=>{ cancelPending(); page(); };
+
+$('privacy').onclick = () => dialog('Processing and privacy',[
+  el('p','Prompt building and text checks run in your browser. Only Save writes a draft to this browser’s local storage. A saved draft includes your brief, its settings and prompt. Pasted responses are excluded.'),
+  el('p',claudeEnabled?'Claude is available on this local server. You choose whether to send each request.':'Optional Claude actions require the local Node.js server with ANTHROPIC_API_KEY and ANTHROPIC_MODEL set.'),
+  el('p','The target assistant changes the prompt format. Choosing a target never sends your text to it.')
+]);
+function askClaude(action) {
+  const review = action==='review';
+  if (review && !$('reply').value.trim()) return toast('Paste a response first.');
+  const buttonId=review?'ai-review':'refine';
+  const requestBody={...values(), mode:'claude', ...(review ? {response:$('reply').value} : {})};
+  dialog('Send to Anthropic?',[
+    el('p','This sends your request, settings, answers and local checks'+(review?' plus the pasted response':'')+' to Claude through your local server. API charges may apply. Remove private data before sending.'),
+    el('p','The local version will remain available if the request fails.')
+  ],[button('Cancel',closeDialog),button('Send once',async()=>{
+    closeDialog();
+    cancelPending();
+    const version=revision;
+    pending=new AbortController();
+    const control=$(buttonId);
+    control.textContent='Waiting for Claude…';
+    control.disabled=true;
+    try {
+      const res=await fetch('./api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody),signal:pending.signal});
+      const result=await res.json();
+      if (version!==revision) return;
+      if (!res.ok) throw new Error(result.error);
+      if (review) runReview(result);
+      else {
+        active=result; renderPrompt();
+        $('foot').firstElementChild.hidden=true;
+        toast('Claude revision ready. Changing the brief restores the local preview.');
+      }
+    } catch (err) { if (version===revision) toast(err.message || 'Claude request failed.'); }
+    finally { if (version===revision) cancelPending(); control.disabled=!active; }
+  },'primary')]);
+}
+$('refine').onclick=()=>askClaude('prompt');
+$('ai-review').onclick=()=>askClaude('review');
+
+load(examples[0],undefined,false);
+readSaved();
+page();
+renderLibrary();
+if (['127.0.0.1','localhost'].includes(location.hostname)) {
+  fetch('./api/status').then(r=>r.json()).then(status=>{
+    claudeEnabled=status.claudeConfigured===true;
+    $('refine').hidden=$('ai-review').hidden=!claudeEnabled;
+  }).catch(()=>{ /* Static mode has no server adapter. */ });
+}

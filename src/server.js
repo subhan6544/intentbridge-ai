@@ -6,6 +6,10 @@ import { configured, enhance } from './claude.js';
 
 const assets = {
   '/': ['../public/index.html', 'text/html; charset=utf-8'],
+  '/index.html': ['../public/index.html', 'text/html; charset=utf-8'],
+  '/profiles.js': ['../public/profiles.js', 'text/javascript; charset=utf-8'],
+  '/engine.js': ['../public/engine.js', 'text/javascript; charset=utf-8'],
+  '/art.js': ['../public/art.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['../public/style.css', 'text/css; charset=utf-8'],
   '/app.js': ['../public/app.js', 'text/javascript; charset=utf-8']
 };
@@ -18,7 +22,8 @@ function json(res, code, data) {
 }
 
 async function readJson(req) {
-  if (!req.headers['content-type']?.toLowerCase().startsWith('application/json')) throw new TypeError('Expected application/json.');
+  if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') throw new TypeError('Expected application/json.');
+  if (Number(req.headers['content-length']) > 180000) throw new TypeError('Request body is too large.');
   const chunks = [];
   let bytes = 0;
   for await (const chunk of req) {
@@ -34,6 +39,7 @@ async function readJson(req) {
 }
 
 export function createAppServer({ env = process.env, fetchImpl = fetch } = {}) {
+  let running = 0;
   return createServer(async (req, res) => {
     try {
       if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return json(res, 403, { error: 'Only local connections are allowed.' });
@@ -42,17 +48,26 @@ export function createAppServer({ env = process.env, fetchImpl = fetch } = {}) {
       if (req.method === 'GET' && path === '/api/status') return json(res, 200, { claudeConfigured: configured(env) });
       if (req.method === 'GET' && Object.hasOwn(assets, path)) {
         const [file, type] = assets[path];
+        const bytes = await readFile(new URL(file, import.meta.url));
         res.writeHead(200, { ...headers, 'Content-Type': type });
-        return res.end(await readFile(new URL(file, import.meta.url)));
+        return res.end(bytes);
       }
       const action = path.startsWith('/api/') ? path.slice(5) : '';
       if (req.method === 'POST' && Object.hasOwn(actions, action)) {
         const origin = req.headers.origin;
         if (origin && origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'Cross-origin requests are not allowed.' });
         const body = await readJson(req);
-        if (body.mode && !['local', 'claude'].includes(body.mode)) throw new TypeError('Unknown processing mode.');
-        const data = body.mode === 'claude' ? await enhance(action, body, { env, fetchImpl }) : actions[action](body);
-        return json(res, 200, data);
+        if (body.mode !== undefined && !['local', 'claude'].includes(body.mode)) throw new TypeError('Unknown processing mode.');
+        if (body.mode !== 'claude') return json(res, 200, actions[action](body));
+        if (!configured(env)) return json(res, 503, { error: 'Claude is not configured. Local mode is available.' });
+        if (running >= 2) return json(res, 429, { error: 'Claude is busy. Wait for a request to finish.' });
+        const client = new AbortController();
+        res.on('close', () => { if (!res.writableEnded) client.abort(); });
+        running++;
+        try {
+          const data = await enhance(action, body, { env, fetchImpl, signal:client.signal });
+          return json(res, 200, data);
+        } finally { running--; }
       }
       return json(res, 404, { error: 'Not found.' });
     } catch (error) {
