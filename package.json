@@ -1,0 +1,10 @@
+{
+  "name": "intentbridge-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Turn vague requests into grounded prompts and review AI responses against the user's intent.",
+  "scripts": { "start": "node src/server.js", "test": "node --test" },
+  "engines": { "node": ">=22" },
+  "license": "MIT"
+}
