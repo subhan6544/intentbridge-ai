@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Turn unclear requests into actionable prompts and check AI responses against your intent.">
+  <title>IntentBridge AI</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="mark" aria-hidden="true">I<span></span>B</span> <strong>IntentBridge<span class="accent"> AI</span></strong></div>
+    <div class="mode-control"><label for="mode">Processing</label><select id="mode"><option value="local">Local · no API</option><option value="claude" disabled>Claude · not configured</option></select></div>
+  </header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">Understand. Instruct. Verify.</p>
+      <h1>Make your intent clear.</h1>
+      <p>Start with the words you have. Turn them into a precise, verifiable instruction, then check what the AI actually delivered.</p>
+    </section>
+    <div class="workspace">
+      <section class="panel input-panel" aria-labelledby="request-heading">
+        <div class="panel-heading"><h2 id="request-heading">Your request</h2><button type="button" id="example" class="text-button">Try an example</button></div>
+        <label for="request">What do you want the AI to do?</label>
+        <textarea id="request" maxlength="8000" rows="6" placeholder="Make my game more realistic…"></textarea>
+        <div class="row">
+          <div class="field"><label for="domain">Task category</label><select id="domain"><option value="auto">Detect automatically</option><option value="game">Game development</option><option value="software">Software and coding</option><option value="research">Research and analysis</option><option value="creative">Writing and creative work</option><option value="general">General task</option></select></div>
+          <div class="field"><label for="target">Target assistant</label><select id="target"><option value="Any AI assistant">Any AI assistant</option><option value="Claude">Claude</option><option value="ChatGPT">ChatGPT</option><option value="Gemini">Gemini</option><option value="Coding agent">Coding agent</option></select></div>
+        </div>
+        <button class="button primary" id="analyze">Understand my request <span aria-hidden="true">→</span></button>
+        <p class="privacy" id="mode-note">Local mode uses deterministic templates. Your requests stay on this machine.</p>
+        <div id="clarification" hidden>
+          <div class="section-divider"></div>
+          <h2>Clarify your intent</h2>
+          <p class="muted" id="interpretation"></p>
+          <div id="questions"></div>
+          <button class="button primary" id="generate">Generate prompt <span aria-hidden="true">→</span></button>
+        </div>
+      </section>
+      <section class="panel output-panel" aria-labelledby="result-heading">
+        <div class="panel-heading"><h2 id="result-heading">Your improved prompt</h2><button type="button" id="copy-prompt" class="text-button" disabled>Copy</button></div>
+        <div id="initial" class="empty-state"><div class="empty-icon" aria-hidden="true">↳</div><h3>From idea to instruction</h3><p>Your structured prompt will appear here once your request and requirements are ready.</p></div>
+        <pre id="prompt-output" hidden></pre>
+        <div id="checklist" hidden><div class="section-divider"></div><h3>Quality checks included</h3><ul id="criteria"></ul></div>
+      </section>
+    </div>
+    <section class="panel review-panel" aria-labelledby="review-heading">
+      <div class="panel-heading"><div><h2 id="review-heading">Review the AI's response</h2><p class="muted">Paste the answer you received. Identify possible gaps and generate a follow-up.</p></div></div>
+      <label for="response">AI response</label><textarea id="response" maxlength="24000" rows="5" placeholder="Paste the response here…"></textarea>
+      <button class="button secondary" id="review">Review response <span aria-hidden="true">→</span></button>
+      <div id="review-result" hidden>
+        <div class="section-divider"></div><h3>Coverage screening</h3><p class="muted" id="limitation"></p><div id="findings"></div><div id="ai-review" hidden></div>
+        <div class="panel-heading corrective"><h3>Corrective prompt</h3><button class="text-button" id="copy-follow-up">Copy</button></div><pre id="follow-up"></pre>
+      </div>
+    </section>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </main>
+  <footer>IntentBridge AI · Open-source MVP <span>Local-first • No data retention by the application</span></footer>
+</body>
+</html>
