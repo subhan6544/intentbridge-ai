@@ -3,22 +3,49 @@ const counts = ['zero','one','two','three','four','five','six','seven','eight','
 function normalCount(text) {
   return text.toLowerCase().replace(/\b[a-z]+\b/g,w=>counts.includes(w)?String(counts.indexOf(w)):w);
 }
+
+// Only interpolate a weekday captured by the weekday rule below. Require both
+// endpoints on the same line, with an explicit meridiem or a noon endpoint.
+function morningRange(weekday) {
+  const clock=String.raw`(0?[1-9]|1[01])(?::([0-5]\d))?\s*am\b`;
+  const start=String.raw`\b${weekday}\b[,:]?\s+(?:from\s+)?${clock}`;
+  const end=String.raw`(?:${clock}|noon\b|12(?::00)?\s*pm\b)`;
+  const range=new RegExp(String.raw`${start}\s*(?:to\b|until\b|[-–—])\s*${end}`,'i');
+  return text=>{
+    const match=range.exec(text);
+    if(!match) return false;
+    const [,startHour,startMinute='0',endHour='12',endMinute='0']=match;
+    return Number(startHour)*60+Number(startMinute) < Number(endHour)*60+Number(endMinute);
+  };
+}
+
+const placeWord=String.raw`\p{Lu}[\p{Ll}\p{M}]{2,}`;
+const placeName=String.raw`${placeWord}(?:[ -](?:(?:de|da|do|del|la) )?${placeWord}){0,2}`;
+const placeBoundary=String.raw`[\p{L}\p{M}\p{N}_-]`;
+const locationCue=String.raw`\b(?:for|in|across|from|within|region:|country:)[ \t]+`;
+const locationPattern=new RegExp(String.raw`${locationCue}(${placeName})(?!${placeBoundary})`,'gu');
+
 export function contextChecks(spec, lines) {
   const results=[];
   const {domain,focus,request,answers}=spec;
   const brief=[request,answers.context,answers.constraints,answers.success].join('\n');
   const report=lines.map(l=>l.text).join(' ');
-  function check(id,title,instruction,ok,source) {
-    const line=ok ? (lines.find(l=>source.test(l.text)) || lines[0]) : undefined;
-    results.push({id,title,instruction,status:ok?'mentioned':'not-evidenced',evidence:[],
+  function record(id,title,instruction,line) {
+    results.push({id,title,instruction,status:line?'mentioned':'not-evidenced',evidence:[],
       excerpt:line?.text||'',line:line?.number});
   }
+  function check(id,title,instruction,ok,source) {
+    record(id,title,instruction,ok ? (lines.find(l=>source.test(l.text)) || lines[0]) : undefined);
+  }
   if (domain==='research') {
-    const locations=[...brief.matchAll(/\b(?:for|in|across|from|within|region:|country:)\s+([A-Z][a-z]{2,}(?:[ -][A-Z][a-z]{2,}){0,2})\b/g)];
+    // Restrict captures to letters, marks, spaces and hyphens. Normalize for
+    // matching only, keeping the original evidence text for the quoted line.
+    const locations=[...brief.normalize('NFC').matchAll(locationPattern)];
     const place=locations.find(m=>!['The','Use','Public','This','Each','English','Spanish','Urdu'].includes(m[1]))?.[1];
     if (place) {
-      const match=new RegExp('\\b'+place+'\\b','i');
-      check('location','Requested scope · '+place,'Address '+place+' explicitly and flag any evidence from another location.',match.test(report),match);
+      const match=new RegExp(String.raw`(?<!${placeBoundary})${place}(?!${placeBoundary})`,'iu');
+      record('location','Requested scope · '+place,'Address '+place+' explicitly and flag any evidence from another location.',
+        lines.find(line=>match.test(line.text.normalize('NFC'))));
     }
     if (focus.includes('sources')) {
       const citation=/https?:\/\/[^\s/]+\.[^\s/]+|10\.\d{4,9}\/\S+|\b(?:19|20)\d{2}\b.{0,90}\b(?:report|study|survey|journal)\b|\b(?:report|study|survey|journal)\b.{0,90}\b(?:19|20)\d{2}\b/i;
@@ -30,12 +57,14 @@ export function contextChecks(spec, lines) {
     if (needed) {
       const re=new RegExp('\\b'+needed[1]+'\\s+(?:volunteers?|people|workers?|staff|helpers?)\\b');
       const found=lines.find(l=>re.test(normalCount(l.text)));
-      check('people','People available · '+needed[0],'Allocate the tasks across '+needed[0]+' and explain any shortfall.',!!found,{test:t=>t===found?.text});
+      record('people','People available · '+needed[0],'Allocate the tasks across '+needed[0]+' and explain any shortfall.',found);
     }
     const day=brief.match(/\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(?:\s+(morning|afternoon|evening|night))?\b/i);
     if (day) {
       const re=new RegExp('\\b'+day[0]+'\\b','i');
-      check('schedule','Time available · '+day[0],'Show how the plan fits '+day[0]+'.',re.test(report),re);
+      const fits=day[2]?.toLowerCase()==='morning' ? morningRange(day[1]) : undefined;
+      record('schedule','Time available · '+day[0],'Show how the plan fits '+day[0]+'.',
+        lines.find(line=>re.test(line.text)||fits?.(line.text)));
     }
   }
   if (domain==='design' && focus.includes('light')) {
