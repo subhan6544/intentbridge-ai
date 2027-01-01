@@ -1,4 +1,6 @@
 import { profiles } from './profiles.js';
+import { languageHint, languages, localizedSections } from './languages.js';
+import { contextChecks } from './evidence.js';
 
 export const domains = profiles;
 export const targets = ['Any AI assistant', 'Claude', 'ChatGPT', 'Gemini', 'Coding agent'];
@@ -23,7 +25,7 @@ export function detect(request, context = '') {
     return ['game','software','design','learning','research','data','creative']
       .find(id => profiles[id].detect.test(text));
   };
-  return classify(request) || classify(context) || 'general';
+  return classify(request) || languageHint(request) || classify(context) || languageHint(context) || 'general';
 }
 
 const common = {
@@ -100,7 +102,7 @@ function requirements(answers, request, revision) {
   return result;
 }
 
-const drivingGame = text => /\b(?:driving|racing|car|vehicle|drift|truck)\b/i.test(text);
+const drivingGame = text => /\b(?:driving|racing|car|vehicle|drift|truck|carreras|coche)\b|ریسنگ|گاڑی/i.test(text);
 const drivingTerms = ['tire grip','tyre grip','weight transfer','brake','road surface'];
 
 function getChecks(key, selected, answers, request, revision) {
@@ -129,12 +131,19 @@ export function analyze(input = {}, revision = '') {
   const profile = profiles[key];
   const target = input.target ?? targets[0];
   const length = input.length ?? 'Balanced';
+  const language = input.language ?? 'en';
+  if (typeof language!=='string' || !Object.hasOwn(languages,language)) throw new TypeError('Unknown prompt language.');
   if (!targets.includes(target) || !lengths.includes(length)) throw new TypeError('Unknown target or detail level.');
-  const realism = key === 'game' && /\b(?:realis\w+|real[ -](?:world|life)|lifelike|believable)\b/i.test(request);
+  const realism = key === 'game' && /\b(?:realis\w+|real[ -](?:world|life)|lifelike|believable)\b|حقیق/i.test(request);
   const options = key==='game' && drivingGame(request+' '+answers.context)
     ? profile.options.map(o=>o.id==='physics' ? {...o,terms:[...o.terms,...drivingTerms]} : o)
     : profile.options;
-  const inferred = inferFocus(options, answers.realism || request);
+  const hint=answers.realism || request;
+  const inferred = inferFocus(options, hint);
+  if (key==='game' && !/\b(?:no|sin|evita)\b|نہیں|مت\s/i.test(hint)) {
+    if (/فزکس|طبیعیات|رگڑ|بریک|\b(?:física|frenado|gravedad)\b/i.test(hint)) inferred.push('physics');
+    if (/روشنی|گرافکس|iluminación|gráficos/i.test(hint)) inferred.push('visuals');
+  }
   const focus = input.focus ?? inferred;
   if (!Array.isArray(focus) || focus.some(id => !profile.options.some(o => o.id === id))) {
     throw new TypeError('Select a focus from this task category.');
@@ -153,7 +162,7 @@ export function analyze(input = {}, revision = '') {
   const criteria = getChecks(key, candidates, answers, request, revision).map(c =>
     suggested && c.check ? {...c, optional:true} : c);
   const names = profile.options.filter(o => selected.includes(o.id)).map(o => o.name);
-  return { request, domain:key, label:profile.label, answers, focus:selected, target, length, questions, criteria,
+  return { request, domain:key, label:profile.label, answers, focus:selected, target, length, language, questions, criteria,
     interpretation: names.length ? 'Focus on ' + names.join(', ') + '.' :
       'Confirm the intended outcome before choosing an approach. ' + (questions[0]?.question || ''),
     mode:'local' };
@@ -161,8 +170,7 @@ export function analyze(input = {}, revision = '') {
 
 const escapeXML = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const bullets = items => items.map(i => '- ' + i).join('\n');
-export function generatePrompt(input) {
-  const spec = analyze(input);
+function englishSections(spec) {
   const { request, domain, answers, target, length, criteria, questions } = spec;
   const concise = length === 'Concise';
   const detailed = length === 'Detailed';
@@ -196,8 +204,16 @@ export function generatePrompt(input) {
   const output = [guidance[target]];
   if (detailed) output.push('Work as a ' + profiles[domain].role + '. Explain important trade-offs and make any remaining decisions explicit.');
   add('Delivery', output.filter(Boolean).join(' '));
-  const prompt = sections.map(({heading,text}) => {
-    const tag = heading.toLowerCase().replaceAll(' ','_');
+  return sections;
+}
+
+export function generatePrompt(input) {
+  const spec = analyze(input);
+  const {target,language}=spec;
+  const concise=spec.length==='Concise';
+  const sections=language==='en'?englishSections(spec):localizedSections(spec,drivingGame(spec.request+' '+spec.answers.context));
+  const prompt = sections.map(({heading,text,tag:fixedTag}) => {
+    const tag = fixedTag || heading.toLowerCase().replaceAll(' ','_');
     if (target === 'Claude') return '<' + tag + '>\n' + escapeXML(text) + '\n</' + tag + '>';
     return (concise ? heading + ': ' : '## ' + heading + '\n') + text;
   }).join('\n\n');
@@ -289,6 +305,7 @@ export function reviewResponse(input) {
     }))).filter(l => l.tokens.trim());
   const wordCount = words(response).length;
   const findings = spec.criteria.map(c => assess(c,lines,wordCount));
+  findings.push(...contextChecks(spec, lines.filter(l=>!negative.test(norm(l.text)) && !planned.test(l.text))));
   if (spec.domain==='game' && spec.focus.includes('physics') && drivingGame(spec.request+' '+spec.answers.context)) {
     findings.push(brakingEvidence(lines));
   }
@@ -300,6 +317,7 @@ export function reviewResponse(input) {
   });
   const missingFocus = spec.criteria.filter(c => c.optional).map(c => c.title);
   const followUp = [
+    spec.language==='ur'?'جواب اردو میں دیں۔':spec.language==='es'?'Responde en español.':'',
     'Revise your previous response to this request:\n' + spec.request,
     ...Object.entries(fields).filter(([key]) => spec.answers[key]).map(([k,label]) => label + ': ' + spec.answers[k]),
     spec.focus.length ? 'Keep the selected focus: ' + spec.criteria.filter(c => c.check && !c.optional).map(c => c.title).join(', ') + '.' :

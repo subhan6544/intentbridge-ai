@@ -201,3 +201,28 @@ dialog.wide { width:min(760px,94vw) }
   footer { flex-direction:column-reverse; gap:16px; margin-top:24px }
 }
 @media(prefers-reduced-motion:reduce) { * { transition:none!important } }
+.guide-row { display:flex; flex-wrap:wrap; gap:5px 14px; margin-top:12px }
+.guide-row button { font-size:13px; color:#9a321e; padding:6px 0 }
+.guide-row button:hover { text-decoration:underline }
+.settings { grid-template-columns:1.15fr 1fr 1fr }
+.settings select { min-width:0 }
+textarea, input[type=text] { unicode-bidi:plaintext }
+.paper[dir=rtl] { line-height:1.9 }
+.paper[dir=rtl] p, .paper[dir=rtl] li { font-size:17px; line-height:2 }
+.paper[dir=rtl] h3 { font-size:15px; letter-spacing:0 }
+.paper[dir=rtl] ul { padding-inline:18px 0 }
+.guide-info { background:var(--wash); border-radius:12px; padding:14px; white-space:pre-wrap; overflow-wrap:anywhere }
+.guide-edit label { margin-bottom:6px }
+.guide-edit textarea { resize:vertical }
+.guide-edit .choices { margin-top:8px }
+.measure { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:18px }
+.measure label { min-width:0 }
+.measure input { margin-top:5px }
+.comparison { margin-top:16px; white-space:pre-line; font-size:15px; color:var(--ink) }
+@media(max-width:570px){
+  .settings { grid-template-columns:1fr 1fr }
+  .settings>div:first-child { grid-column:span 2 }
+  .guide-row { gap:3px 12px }
+  .finding .spread { flex-wrap:wrap }
+  .review-buttons { flex-wrap:wrap }
+}
