@@ -28,6 +28,8 @@ For a portable copy, run `npm run build` and open `dist/IntentBridge-AI.html` di
 4. **Copy the prompt** to your AI assistant. The target setting affects formatting. Claude uses XML sections, a coding agent gets file and test instructions, and other targets have their own delivery guidance.
 5. **Review the answer.** Paste the response into Review. An answer that says “I will change tire grip. I didn't test it.” gets a planning flag and a warning about the test claim. Copy the follow-up to address outstanding items.
 
+When you edit an example's idea, the builder clears untouched sample details. Your own context, requirements and target selection stay in the editor. Switching task categories resets category-specific focus choices.
+
 The **Saved** tab lets you search, reopen, update, copy and delete prompts you explicitly saved. A saved entry includes the prompt, inputs and settings. The app does not save pasted replies with these drafts. Edits to an open saved prompt replace that entry when you press Save again. Use New prompt for a separate draft.
 
 ## Capabilities in 0.2.0
@@ -44,13 +46,17 @@ The **Saved** tab lets you search, reopen, update, copy and delete prompts you e
 
 Local matching uses English-language rules and vocabulary. It cannot establish meaning, inspect files or confirm that code ran. **Mentioned** means related wording was present. **Check wording** highlights a possible negation or exclusion. **Partial match** can mean a number was missing or different. A paraphrase can go undetected. Unselected focus ideas are marked optional and excluded from the gap count.
 
-For a word cap, put a standalone line such as `Under 120 words` or `At most 50 words` in Requirements. The counter evaluates the entire pasted reply, including headings. It counts letter and number groups and treats decimal numbers as one group. Review other numeric constraints manually.
+You can put simple limits such as `under 120 words` or `at most 50 words` in the idea, context or Requirements. The counter evaluates the entire reply, including headings. It counts letter and number groups and treats decimal numbers as one group. A section-specific limit may be interpreted as applying to the whole reply.
+
+For timing checks, prefer a standalone requirement such as `Latency under 200 ms`. Report the metric and value together in one sentence. Check the metric, units and any multiple measurements manually. Racing physics checks look for a wet and dry braking comparison with distances and two FPS values. A count of zero means the rules found no gaps. It cannot establish that measurements are real.
 
 ## Optional Claude integration
 
 The server reads `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` from the environment. Use your own model ID and keep credentials out of the repository. The example environment file is a reference. The app does not load it automatically.
 
 When both variables are set, restart the server. **Refine with Claude** and **Ask Claude** ask for confirmation before sending task content to Anthropic. The review also sends the pasted answer. Charges may apply. Never provide secrets in a prompt. Changing the brief returns to the local preview.
+
+When a Claude revision is displayed, local review also checks its supported limits. Confirming a Claude review includes that revision in the request. The adapter rejects generated prompts and follow-ups that omit or change recognized word or millisecond bounds. Check the wording yourself for other changes. API clients can supply an optional `acceptedPrompt` of up to 32,000 characters for review. The total HTTP body limit still applies.
 
 The provider tests use mock responses. A configured live account is required to verify real provider behavior. The local HTTP server is designed for a single user on the same computer. Do not expose it as a public API. Saved drafts are stored in the browser without application-level encryption.
 
