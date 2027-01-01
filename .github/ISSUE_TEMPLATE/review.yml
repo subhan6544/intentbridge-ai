@@ -1,0 +1,40 @@
+name: Report a review error
+description: Show a missed requirement or a warning on a correct reply.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Use a fictional example. Remove personal data, private code and API keys.
+  - type: input
+    id: setup
+    attributes:
+      label: Version and settings
+      placeholder: v0.4.1, offline HTML, English, Event planning
+    validations:
+      required: true
+  - type: textarea
+    id: brief
+    attributes:
+      label: Request and relevant constraints
+      description: Include the selected focus and the minimum context needed to reproduce the error.
+    validations:
+      required: true
+  - type: textarea
+    id: reply
+    attributes:
+      label: Short example reply
+      description: Include only the lines needed to show the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Actual and expected findings
+      description: Which check was missing or incorrect? What evidence should it have recognized?
+    validations:
+      required: true
+  - type: textarea
+    id: contrast
+    attributes:
+      label: Related case that should give a different result
+      description: A small change to the example can help us test the boundary.
