@@ -1,0 +1,49 @@
+name: Share a public integration
+description: Show how another open-source project uses IntentBridge.
+body:
+  - type: markdown
+    attributes:
+      value: This report is voluntary and public. Share public code only. Exclude private prompts, credentials and user data.
+  - type: input
+    id: project
+    attributes:
+      label: Public project URL
+      description: Link to the project that uses the engine.
+    validations:
+      required: true
+  - type: input
+    id: evidence
+    attributes:
+      label: Permanent code link or merged pull request
+      description: Link to a specific revision showing where the project calls IntentBridge.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: IntentBridge version or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where is the integration used?
+      options:
+        - Released feature
+        - Internal development or tests in a public project
+        - Prototype or demonstration
+    validations:
+      required: true
+  - type: textarea
+    id: use
+    attributes:
+      label: Feature and outcome
+      description: What does the feature do? What changes for users or maintainers if the integration is removed? Include any limitations.
+    validations:
+      required: true
+  - type: checkboxes
+    id: permission
+    attributes:
+      label: Optional listing
+      options:
+        - label: I have permission for IntentBridge to list this project and link to its public code.
