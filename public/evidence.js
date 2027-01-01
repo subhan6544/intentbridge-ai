@@ -4,23 +4,29 @@ function normalCount(text) {
   return text.toLowerCase().replace(/\b[a-z]+\b/g,w=>counts.includes(w)?String(counts.indexOf(w)):w);
 }
 
-// Only interpolate a weekday captured by the weekday rule below. Require both
-// endpoints on the same line, with an explicit meridiem or a noon endpoint.
+// Only interpolate a weekday captured by the weekday rule below. Keep both
+// endpoints on one line and require a consistent clock format.
 function morningRange(weekday) {
+  const prefix=String.raw`\b${weekday}\b[,:]?\s+(?:from\s+)?`;
+  const separator=String.raw`\s*(?:to\b|until\b|[-–—])\s*`;
   const clock=String.raw`(0?[1-9]|1[01])(?::([0-5]\d))?\s*am\b`;
-  const start=String.raw`\b${weekday}\b[,:]?\s+(?:from\s+)?${clock}`;
   const end=String.raw`(?:${clock}|noon\b|12(?::00)?\s*pm\b)`;
-  const range=new RegExp(String.raw`${start}\s*(?:to\b|until\b|[-–—])\s*${end}`,'i');
+  const range12=new RegExp(prefix+clock+separator+end,'i');
+  const hhmm=String.raw`([01]\d|2[0-3]):([0-5]\d)`;
+  const range24=new RegExp(String.raw`${prefix}${hhmm}${separator}${hhmm}\b(?!:\d|\s*[ap]\.?m\b)`,'i');
   return text=>{
-    const match=range.exec(text);
+    const match=range12.exec(text) || range24.exec(text);
     if(!match) return false;
     const [,startHour,startMinute='0',endHour='12',endMinute='0']=match;
-    return Number(startHour)*60+Number(startMinute) < Number(endHour)*60+Number(endMinute);
+    const startMinutes=Number(startHour)*60+Number(startMinute);
+    const endMinutes=Number(endHour)*60+Number(endMinute);
+    return startMinutes < endMinutes && endMinutes <= 12*60;
   };
 }
 
 const placeWord=String.raw`\p{Lu}[\p{Ll}\p{M}]{2,}`;
-const placeName=String.raw`${placeWord}(?:[ -](?:(?:de|da|do|del|la) )?${placeWord}){0,2}`;
+// Accept a short article only before a full place word, never on its own.
+const placeName=String.raw`(?:(?:La|El|Le|Al)[ -])?${placeWord}(?:[ -](?:(?:de|da|do|del|la) )?${placeWord}){0,2}`;
 const placeBoundary=String.raw`[\p{L}\p{M}\p{N}_-]`;
 const locationCue=String.raw`\b(?:for|in|across|from|within|region:|country:)[ \t]+`;
 const locationPattern=new RegExp(String.raw`${locationCue}(${placeName})(?!${placeBoundary})`,'gu');

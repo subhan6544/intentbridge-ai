@@ -4,7 +4,7 @@ The offline engine runs in JavaScript modules. A writing tool can check a reply 
 
 ## Check a reply in under a minute
 
-Download [intentbridge.mjs from v0.4.1](https://github.com/subhan6544/intentbridge-ai/releases/download/v0.4.1/intentbridge.mjs) into your project. Save the following as `example.mjs` in the same directory. This is the example exercised by the consumer test.
+Download [intentbridge.mjs from v0.4.2](https://github.com/subhan6544/intentbridge-ai/releases/download/v0.4.2/intentbridge.mjs) into your project. Save the following as `example.mjs` in the same directory. This is the example exercised by the consumer test.
 
 ```js
 import { generatePrompt, reviewResponse } from './intentbridge.mjs';
@@ -36,7 +36,7 @@ Projects that already use a package manager can reference the tagged GitHub sour
 ```json
 {
   "dependencies": {
-    "intentbridge-ai": "github:subhan6544/intentbridge-ai#v0.4.1"
+    "intentbridge-ai": "github:subhan6544/intentbridge-ai#v0.4.2"
   }
 }
 ```

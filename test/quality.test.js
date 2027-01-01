@@ -86,6 +86,23 @@ test('location checks respect accented boundaries and ignore ambiguous instructi
   assert.equal(location('Compare results for Each year.','Regional comparison.'),undefined);
 });
 
+test('research keeps short place prefixes with their full names and quotes the matching line',()=>{
+  const location=response=>scopeFinding(3,'Use recent public data for La Paz.',response,'location');
+  const evidence='The survey covers LA PAZ.';
+  const finding=location('Initial findings.\n'+evidence);
+  assert.equal(finding?.title,'Requested scope · La Paz');
+  assert.equal(finding.status,'mentioned');
+  assert.equal(finding.excerpt,evidence);
+  assert.equal(finding.line,2);
+  for(const place of ['Paz','Lima','La Pazón','Villa-La Paz']) {
+    assert.equal(location('The survey covers '+place+'.')?.status,'not-evidenced',place);
+  }
+  assert.equal(scopeFinding(3,'Use data from El Paso.','El Paso survey.','location')?.status,'mentioned');
+  for(const context of ['Results for La.','Check for An Example.','Compare the options for each year.']) {
+    assert.equal(scopeFinding(3,context,'Regional comparison.','location'),undefined,context);
+  }
+});
+
 test('a same-day explicit morning range counts as evidence and keeps its line number',()=>{
   for(const range of ['Saturday from 9 am to noon','SATURDAY 09:15am–11:30am','Saturday, 10 am to 12:00 pm']) {
     const evidence='Schedule 10 volunteers on '+range+'.';
@@ -93,6 +110,26 @@ test('a same-day explicit morning range counts as evidence and keeps its line nu
     assert.equal(finding.status,'mentioned',range);
     assert.equal(finding.excerpt,evidence);
     assert.equal(finding.line,2);
+  }
+});
+
+test('24-hour morning ranges preserve the original evidence and line number',()=>{
+  for(const range of ['Saturday 09:00–12:00','Saturday 09:15-11:30','SATURDAY: 10:00 — 11:00',
+    'Saturday from 08:30 to 10:15','Saturday 11:59 until 12:00']) {
+    const evidence='Schedule 10 volunteers on '+range+'.';
+    const finding=scopeFinding(7,'Ten volunteers and one Saturday morning.','Plan.\n'+evidence,'schedule');
+    assert.equal(finding.status,'mentioned',range);
+    assert.equal(finding.excerpt,evidence);
+    assert.equal(finding.line,2);
+  }
+});
+
+test('24-hour ranges reject mismatched, reversed, malformed and non-morning times',()=>{
+  for(const text of ['Sunday 09:00–12:00','Saturday 09:00–13:00','Saturday 09:00–12:01',
+    'Saturday 12:00–12:30','Saturday 11:31–11:30','Saturday 10:15–10:15','Saturday 09:60–11:15',
+    'Saturday 09:00–10:70','Saturday 09:00–11:000','Saturday 09:00–11:00:30','Saturday 09:00–11:00 pm',
+    'Saturday 09:00–11:00 p.m.','Saturday 09:00–\n11:00','No volunteers on Saturday 09:00–11:00']) {
+    assert.equal(scopeFinding(7,'One Saturday morning.',text,'schedule').status,'not-evidenced',text);
   }
 });
 

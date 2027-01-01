@@ -4,8 +4,8 @@ A useful contribution starts with a user request that the current tool handles p
 
 ## Good first contributions
 
-- [Support 24-hour time ranges](#support-24-hour-time-ranges) in event plans.
-- [Handle short place names](#handle-short-place-names) in research scope checks.
+- [Recognize afternoon schedules](#recognize-afternoon-schedules) in event plans.
+- [Handle punctuation in place names](#handle-punctuation-in-place-names) in research scope checks.
 - **Language support.** Review a Spanish or Urdu template in the language module. Provide a natural example, the intended meaning and a test that the selected focus still applies. Check right-to-left display for Urdu.
 - **Real-world evaluation.** Compare the same task and acceptance criteria across both workflows. Include the model, totals for both attempts, retries and whether each result met the goal. Failed attempts and extra effort are useful evidence too.
 
@@ -29,23 +29,23 @@ for (const when of ['Saturday from 9 am to noon', 'Saturday 09:00–12:00', 'Sun
 }
 ```
 
-In v0.4.1 the results are `mentioned`, `not-evidenced`, `not-evidenced`. A fix for 24-hour ranges should change only the second result. To submit a fix, fork the project, add your test on a branch and open a pull request against `main`. Include the before and after results.
+In v0.4.2 the results are `mentioned`, `mentioned`, `not-evidenced`. The first two schedules fit Saturday morning. The third is on the wrong day. To submit a fix, fork the project, add your test on a branch and open a pull request against `main`. Include the before and after results.
 
-### Support 24-hour time ranges
+### Recognize afternoon schedules
 
-Use the event planning example with the context “Ten volunteers and one Saturday morning.” The [evidence checks](public/evidence.js) recognize “Saturday from 9 am to noon”. They still flag “Saturday 09:00–12:00” for review.
+Change the context in the example to “Ten volunteers and one Saturday afternoon.” The [evidence checks](public/evidence.js) recognize “Saturday afternoon” but flag “Saturday 14:00–16:00” as missing.
 
-1. Add a failing test in [quality.test.js](test/quality.test.js) for “Schedule 10 volunteers on Saturday 09:00–12:00.”
-2. Check the end time. “Saturday 09:00–13:00” runs into the afternoon and “Sunday 09:00–12:00” is on the wrong day.
-3. Keep “Saturday 9 to 11” ambiguous and preserve the evidence line number for clear matches.
+1. Reproduce the missed range in [quality.test.js](test/quality.test.js) and explain which hours count as afternoon.
+2. Accept “Saturday 14:00–16:00” and quote the original line. Keep the wrong day, reversed times and “Saturday 09:00–11:00” flagged.
+3. Keep all morning examples passing, including the noon boundary and ambiguous “Saturday 9 to 11”.
 
-### Handle short place names
+### Handle punctuation in place names
 
-The location rule handles “São Paulo” and “Rio de Janeiro”. Each capitalized word currently needs at least three letters, so the research example with “Use recent public data for La Paz.” has no location check.
+Set the research context to “Use recent public data for St. John’s.” and review “The survey covers Halifax.” The reviewer currently skips the location check.
 
-1. Add a test that preserves “La Paz” as a single place in the finding title and accepts a reply containing “LA PAZ”.
-2. Flag a reply that mentions only “Paz”. Keep “Compare the options for each year” free of location findings.
-3. Explain how you distinguish short words in place names from ordinary instructions. Keep the existing accent and case tests passing.
+1. Preserve the full name in the finding title. Match straight and curly apostrophes, quoting the exact line from the reply.
+2. Flag replies that mention only Halifax or only John’s. Treat the period in “St.” literally.
+3. Avoid treating ordinary instructions as places. Keep the La Paz, São Paulo and Rio de Janeiro tests passing.
 
 ### Document downstream use
 
