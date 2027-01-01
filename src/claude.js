@@ -6,12 +6,13 @@ const system = [
   'Preserve constraints, exclusions, names, units, quantities and the user’s language. Never invent tests or file access.',
   'Use only the selected areas of focus. Preserve word and timing limits verbatim in prompts and follow-ups.',
   'When reviewing, compare the answer with the original brief and any acceptedPrompt. Flag conflicts between them.',
+  'Use the requested language for generated instructions and questions. Keep quoted input and exact limits intact.',
   'Where the meaning is ambiguous, ask a short question instead of guessing.',
   'Return a single JSON object, without Markdown fences.'
 ].join(' ');
 
 const tasks = {
-  analyze:[analyze, 'Return {"analysis":"Interpret the request and ask the most important unanswered questions."}'],
+  analyze:[analyze, 'Return {"analysis":"State the intended result, separate what is known from assumptions, and identify contradictions.","clarifications":[{"field":"goal","question":"A short, specific question?"}]}. Ask at most three useful questions, each targeting a different field from goal, context, constraints, success. Skip answered questions. Return an empty array when the brief is clear. Do not perform the task.'],
   prompt:[generatePrompt, 'Return {"prompt":"A self-contained, ready-to-use instruction for the chosen target and length."} Improve the supplied draft with concrete domain details and checks. Treat unconfirmed suggestions as possibilities.'],
   review:[reviewResponse, 'Return {"analysis":"Compare the answer to the brief, quoting supporting or conflicting phrases.","prompt":"A focused correction request."} Evaluate meaning independently. Treat local findings as fallible, and say when verification requires external evidence.']
 };
@@ -27,8 +28,9 @@ export async function enhance(action, input, { env = process.env, fetchImpl = fe
   const baseline = run(input);
   const spec = action === 'review' ? analyze(input) : baseline;
   // Only allowlisted, validated fields leave the local server.
-  const {request,domain,answers,focus,target,length} = spec;
-  const data = {request,domain,answers,focus,target,length};
+  const {request,domain,answers,focus,target,length,language} = spec;
+  const data = {request,domain,answers,focus,target,length,language};
+  if (action==='analyze') data.localQuestions=spec.questions.map(q=>q.question);
   if (action === 'prompt') data.draft = baseline.prompt;
   if (action === 'review') {
     if (input.acceptedPrompt?.trim()) data.acceptedPrompt=input.acceptedPrompt.trim();
@@ -73,6 +75,15 @@ export async function enhance(action, input, { env = process.env, fetchImpl = fe
     throw new Error('Claude changed or omitted a detected limit. Keep the local version and check your requirements.');
   }
   const output={...baseline,mode:'claude'};
+  if (action==='analyze' && result.clarifications!==undefined) {
+    const qs=result.clarifications;
+    const allowed=['goal','context','constraints','success'];
+    if (!Array.isArray(qs) || qs.length>3 || qs.some(q=>!allowed.includes(q?.field) ||
+        !valid(q.question) || q.question.length>360) || new Set(qs.map(q=>q.field)).size!==qs.length) {
+      throw new Error('Claude returned invalid clarification questions.');
+    }
+    output.questions=qs.map(q=>({id:q.field,question:q.question.trim()}));
+  }
   if (action!=='prompt') output.aiAnalysis=result.analysis.trim();
   if (action==='prompt') output.prompt=result.prompt.trim();
   if (action==='review') output.followUp=result.prompt.trim();

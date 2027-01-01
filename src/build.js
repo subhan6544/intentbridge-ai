@@ -7,7 +7,7 @@ const source = file => readFile(new URL('../public/' + file,import.meta.url),'ut
 
 export async function standalone() {
   const [html,css,...scripts] = await Promise.all(
-    ['index.html','style.css','profiles.js','engine.js','art.js','app.js'].map(source)
+    ['index.html','style.css','profiles.js','languages.js','evidence.js','engine.js','art.js','app.js'].map(source)
   );
   // The project uses named exports and one-line imports in dependency order.
   const js = scripts.map(s => s.replace(/^import .*? from '\.\/[^']+';\s*$/gm,'')
