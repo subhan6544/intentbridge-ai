@@ -14,7 +14,10 @@ export async function standalone() {
     .replace(/^export (?=const |function )/gm,'')).join('\n');
   new Script(js, {filename:'intentbridge.js'});
   if (/<\/script/i.test(js) || /<\/style/i.test(css)) throw new Error('Invalid inline asset.');
-  const page = html.replace('<link rel="stylesheet" href="./style.css">',()=>'<style>\n'+css+'</style>')
+  const license = await readFile(new URL('../LICENSE',import.meta.url),'utf8');
+  const {version} = JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
+  const page = html.replace('<head>',()=>'<head>\n<!-- IntentBridge AI '+version+'\n'+license.trim()+'\n-->')
+    .replace('<link rel="stylesheet" href="./style.css">',()=>'<style>\n'+css+'</style>')
     .replace('<script type="module" src="./app.js"></script>','')
     .replace('</body>',()=>'<script>\n"use strict";\n'+js+'\n</script>\n</body>');
   if (page.includes('src="./') || page.includes('href="./')) throw new Error('An asset was not bundled.');
