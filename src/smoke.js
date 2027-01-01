@@ -23,6 +23,11 @@ function journey() {
   frame.onload = async () => {
     try {
       const doc = frame.contentDocument;
+      const engine = await import('/intentbridge.mjs');
+      const brief = {request:'Write a welcome email in under 5 words.',focus:['warm']};
+      assert(engine.generatePrompt(brief).prompt.includes('under 5 words'),'Module lost the brief');
+      const review=engine.reviewResponse({...brief,response:'Welcome to our new community!'});
+      assert(review.findings.some(item=>item.status==='over-limit'),'Portable review missed the word limit');
       const get = id=>doc.getElementById(id);
       const fill = (id,value) => {
         const node=get(id);
@@ -117,9 +122,14 @@ function journey() {
 
 const client = createAppServer({env:{}});
 const html=await readFile(new URL('../dist/IntentBridge-AI.html',import.meta.url));
+const engineModule=await readFile(new URL('../dist/intentbridge.mjs',import.meta.url));
 const desktop=await readFile(new URL('../public/index.html',import.meta.url));
 const profile=await mkdtemp(join(tmpdir(),'intentbridge-test-'));
 const server = createServer((req,res)=>{
+  if (req.url==='/intentbridge.mjs') {
+    res.setHeader('Content-Type','text/javascript; charset=utf-8');
+    return res.end(engineModule);
+  }
   if (req.url.startsWith('/journey')) {
     const width=req.url.endsWith('mobile') ? 375 : 1300;
     res.setHeader('Content-Type','text/html; charset=utf-8');
