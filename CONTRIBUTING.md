@@ -4,28 +4,28 @@ A useful contribution starts with a user request that the current tool handles p
 
 ## Good first contributions
 
-- [Recognize a morning time range](#recognize-a-morning-time-range) in an event plan.
-- [Preserve accented place names](#preserve-accented-place-names) in research scope checks.
+- [Support 24-hour time ranges](#support-24-hour-time-ranges) in event plans.
+- [Handle short place names](#handle-short-place-names) in research scope checks.
 - **Language support.** Review a Spanish or Urdu template in the language module. Provide a natural example, the intended meaning and a test that the selected focus still applies. Check right-to-left display for Urdu.
 - **Real-world evaluation.** Compare the same task and acceptance criteria across both workflows. Include the model, totals for both attempts, retries and whether each result met the goal. Failed attempts and extra effort are useful evidence too.
 
 Start with the fixtures in [quality.test.js](test/quality.test.js). Keep the change small, explain the user impact and include one example that would catch a regression. Please avoid duplicate reports and automated bulk edits.
 
-### Recognize a morning time range
+### Support 24-hour time ranges
 
-Use the event planning example with the context “Ten volunteers and one Saturday morning.” In [the evidence checks](public/evidence.js), the schedule rule looks for a literal phrase. “Saturday from 9 am to noon” currently produces a missing schedule finding.
+Use the event planning example with the context “Ten volunteers and one Saturday morning.” The [evidence checks](public/evidence.js) recognize “Saturday from 9 am to noon”. They still flag “Saturday 09:00–12:00” for review.
 
-1. Add a failing test for the schedule finding in [quality.test.js](test/quality.test.js). Use “Schedule 10 volunteers on Saturday from 9 am to noon.”
-2. Recognize the explicit morning time range. Check that “Saturday evening” and “Sunday from 9 am to noon” still trigger the finding.
-3. Include an ambiguous time range that should require manual review. Keep existing weekday checks passing.
+1. Add a failing test in [quality.test.js](test/quality.test.js) for “Schedule 10 volunteers on Saturday 09:00–12:00.”
+2. Check the end time. “Saturday 09:00–13:00” runs into the afternoon and “Sunday 09:00–12:00” is on the wrong day.
+3. Keep “Saturday 9 to 11” ambiguous and preserve the evidence line number for clear matches.
 
-### Preserve accented place names
+### Handle short place names
 
-Use the research comparison example with the context “Use recent public data for São Paulo.” The current location rule fails to extract the city. A comparison about another place can pass without a location finding.
+The location rule handles “São Paulo” and “Rio de Janeiro”. Each capitalized word currently needs at least three letters, so the research example with “Use recent public data for La Paz.” has no location check.
 
-1. Add tests that require “São Paulo” to be preserved in the finding title. Match a reply using the same spelling and case variants.
-2. Flag a reply that mentions only Rio de Janeiro. Include a test for “Compare the options for each year” to avoid inventing a location.
-3. Explain how the change handles Unicode and ambiguous place names. Limit the change to scope detection and its tests.
+1. Add a test that preserves “La Paz” as a single place in the finding title and accepts a reply containing “LA PAZ”.
+2. Flag a reply that mentions only “Paz”. Keep “Compare the options for each year” free of location findings.
+3. Explain how you distinguish short words in place names from ordinary instructions. Keep the existing accent and case tests passing.
 
 ### Document downstream use
 

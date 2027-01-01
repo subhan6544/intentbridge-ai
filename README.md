@@ -14,7 +14,7 @@ IntentBridge turns a rough request into a prompt you can use with your preferred
 
 ### Embed the engine in another app
 
-Use just [intentbridge.mjs](https://github.com/subhan6544/intentbridge-ai/releases/download/v0.4.0/intentbridge.mjs) to generate prompts and review replies locally in an existing Node.js or browser project. No server or API key is needed. The [integration guide](INTEGRATIONS.md) includes a runnable example, the GitHub package reference and API documentation.
+Use just [intentbridge.mjs](https://github.com/subhan6544/intentbridge-ai/releases/download/v0.4.1/intentbridge.mjs) to generate prompts and review replies locally in an existing Node.js or browser project. No server or API key is needed. The [integration guide](INTEGRATIONS.md) includes a runnable example, the GitHub package reference and API documentation.
 
 ### Build from source
 
@@ -42,7 +42,7 @@ When you edit an example's idea, the builder clears untouched sample details. Yo
 
 The **Saved** tab lets you search, reopen, update, copy and delete prompts you explicitly saved. A saved entry includes the prompt, inputs and settings. The app does not save pasted replies with these drafts. Edits to an open saved prompt replace that entry when you press Save again. Use New prompt for a separate draft.
 
-## Capabilities in 0.4.0
+## Capabilities in 0.4.1
 
 | Area | What is included |
 | --- | --- |
@@ -72,6 +72,8 @@ One trial describes only that task. No general time or token reduction has been 
 ### How to interpret findings
 
 Local matching uses English-language rules and vocabulary. It cannot establish meaning, inspect files or confirm that code ran. **Mentioned** means related wording was present. **Check wording** highlights a possible negation or exclusion. **Partial match** can mean a number was missing or different. A paraphrase can go undetected. Unselected focus ideas are marked optional and excluded from the gap count.
+
+For a planning request with “Saturday morning”, a reply such as “Saturday from 9 am to noon” counts as evidence. “Saturday 9 to 11” still needs review. For research, the reviewer recognizes place names such as “São Paulo” after cues like “data for” and quotes the matching line. Check abbreviated names, alternative spellings and requests covering multiple places yourself.
 
 You can put simple limits such as `under 120 words` or `at most 50 words` in the idea, context or Requirements. The counter evaluates the entire reply, including headings. It counts letter and number groups and treats decimal numbers as one group. A section-specific limit may be interpreted as applying to the whole reply.
 

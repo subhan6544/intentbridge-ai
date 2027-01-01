@@ -59,6 +59,54 @@ for (const [i,id,miss,hit] of cases) test(examples[i].name+' checks '+id+' again
   assert.ok(evidence.excerpt && hit.includes(evidence.excerpt));
 });
 
+const scopeFinding=(index,context,response,id)=>reviewResponse({
+  ...examples[index],answers:{context},response
+}).findings.find(item=>item.id===id);
+
+test('research preserves accented place names and quotes the actual matching line',()=>{
+  const location=response=>scopeFinding(3,'Use recent public data for São Paulo.',response,'location');
+  for(const city of ['São Paulo','SÃO PAULO','são paulo','São Paulo'.normalize('NFD')]) {
+    const evidence='The survey covers '+city+'.';
+    const finding=location('Other material.\n'+evidence);
+    assert.equal(finding?.title,'Requested scope · São Paulo');
+    assert.equal(finding.status,'mentioned');
+    assert.equal(finding.excerpt,evidence);
+    assert.equal(finding.line,2);
+  }
+  for(const response of ['Data for Rio de Janeiro.','São Pauloç','I will compare São Paulo.','No data for São Paulo.']) {
+    assert.equal(location(response)?.status,'not-evidenced',response);
+  }
+});
+
+test('location checks respect accented boundaries and ignore ambiguous instructions',()=>{
+  const location=(context,response)=>scopeFinding(3,context,response,'location');
+  assert.equal(location('Use data from Bogotá.','BOGOTÁ survey.').status,'mentioned');
+  assert.equal(location('Use data for Rio de Janeiro.','Rio Grande survey.').status,'not-evidenced');
+  assert.equal(location('Compare the options for each year.','Regional comparison.'),undefined);
+  assert.equal(location('Compare results for Each year.','Regional comparison.'),undefined);
+});
+
+test('a same-day explicit morning range counts as evidence and keeps its line number',()=>{
+  for(const range of ['Saturday from 9 am to noon','SATURDAY 09:15am–11:30am','Saturday, 10 am to 12:00 pm']) {
+    const evidence='Schedule 10 volunteers on '+range+'.';
+    const finding=scopeFinding(7,'Ten volunteers and one Saturday morning.','Event plan.\n'+evidence,'schedule');
+    assert.equal(finding.status,'mentioned',range);
+    assert.equal(finding.excerpt,evidence);
+    assert.equal(finding.line,2);
+  }
+});
+
+test('ambiguous, unrelated or invalid times still need review',()=>{
+  for(const text of ['Saturday evening','Sunday from 9 am to noon','Saturday 9 to 11',
+    'Saturday 11 am to 9 am','Saturday 9 am to 12:30 pm','Saturday 9 am to 1 pm',
+    'Saturday 9:75 am to noon','Saturday 9 am to 9 am','Saturday.\nSunday 9 am to noon',
+    'I will help on Saturday from 9 am to noon','No volunteers on Saturday 9 am to noon']) {
+    assert.equal(scopeFinding(7,'One Saturday morning.',text,'schedule').status,'not-evidenced',text);
+  }
+  assert.equal(scopeFinding(7,'On Saturday evening.','Saturday 9 am to noon.','schedule').status,'not-evidenced');
+  assert.equal(scopeFinding(7,'On Saturday.','Saturday 9 am to noon.','schedule').status,'mentioned');
+});
+
 test('scope checks ignore planned references and respect deselection',()=>{
   const planned=reviewResponse({...examples[3],response:'I will compare the results for Pakistan.'});
   assert.equal(planned.findings.find(f=>f.id==='location').status,'not-evidenced');
