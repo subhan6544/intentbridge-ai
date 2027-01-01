@@ -6,9 +6,15 @@ IntentBridge turns a rough request into a prompt you can use with your preferred
 
 [![Test](https://github.com/subhan6544/intentbridge-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/subhan6544/intentbridge-ai/actions/workflows/ci.yml) · [MIT license](LICENSE) · [Contributing](CONTRIBUTING.md)
 
+**For developers** · [Use the engine in another project](INTEGRATIONS.md) · [Share a public integration](INTEGRATIONS.md#document-real-integrations) · [Pick a reproducible issue](CONTRIBUTING.md#good-first-contributions)
+
 ## Try it
 
 [Download the latest release](https://github.com/subhan6544/intentbridge-ai/releases/latest) and open the attached HTML file in a browser. The offline experience works without a server. In **Review**, select **Try a sample review** to see a racing-game answer that skips braking. The reviewer asks for wet and dry stopping distances and two frame rates. The demo uses fictional text and requires no API key.
+
+### Embed the engine in another app
+
+Use just [intentbridge.mjs](https://github.com/subhan6544/intentbridge-ai/releases/download/v0.4.0/intentbridge.mjs) to generate prompts and review replies locally in an existing Node.js or browser project. No server or API key is needed. The [integration guide](INTEGRATIONS.md) includes a runnable example, the GitHub package reference and API documentation.
 
 ### Build from source
 
@@ -36,14 +42,14 @@ When you edit an example's idea, the builder clears untouched sample details. Yo
 
 The **Saved** tab lets you search, reopen, update, copy and delete prompts you explicitly saved. A saved entry includes the prompt, inputs and settings. The app does not save pasted replies with these drafts. Edits to an open saved prompt replace that entry when you press Save again. Use New prompt for a separate draft.
 
-## Capabilities in 0.3.0
+## Capabilities in 0.4.0
 
 | Area | What is included |
 | --- | --- |
 | Task categories | Game development, software, writing, research, data analysis, visual design, learning and general tasks |
 | Prompt builder | Editable examples, optional focus selections, context, constraints, acceptance criteria, three lengths and five target formats |
 | Response review | Requirement-by-requirement checks, quoted evidence, line numbers, planned changes, possible negations, missing mentions and a follow-up prompt |
-| Portable use | Browser-based local engine, Markdown downloads and a dependency-free single-file build |
+| Portable use | Offline HTML for users, a standalone JavaScript module for developers and Markdown downloads |
 | Optional AI | Explicit per-request Claude refinement and response assessment through the local server |
 | Guided brief | Choose **Clarify my idea** to focus the task, answer missing questions and apply only your own edits. Optional Claude clarification can identify contradictions and ask up to three targeted questions. |
 | Prompt languages | English, Spanish and Urdu, including right-to-left Urdu preview. Your own text is retained verbatim. |
@@ -109,7 +115,8 @@ Use the optional language field with en (default), es or ur. The analysis endpoi
 ## Development
 
 - `npm test` runs engine, adapter, HTTP and packaging tests using the built-in Node test runner.
-- `npm run check` also checks interface syntax and builds the standalone file.
+- `npm run check` also checks interface syntax and builds the standalone HTML and JavaScript module.
+- `node --test test/consumer.test.js` runs a real integration example in an isolated temporary directory and checks that the module and app return the same results.
 - `node src/smoke.js` exercises the desktop and mobile workflows on Linux with an existing `google-chrome` binary. It exits with a clear error if the binary is unavailable. It installs nothing.
 
 The browser and server share [one engine](public/engine.js). The [server](src/server.js) exposes an explicit list of public assets and keeps [provider credentials](src/claude.js) out of the browser. The [offline builder](src/build.js) packages the same local implementation.

@@ -4,12 +4,32 @@ A useful contribution starts with a user request that the current tool handles p
 
 ## Good first contributions
 
-- **Time expressions.** In a planning task, test “Saturday morning” against “Saturday from 9 am to noon” and “Saturday evening”. Add a positive and a negative test with your fix.
-- **Research scope.** Check a named location that includes an accent or multiple words. Preserve the exact place and flag evidence for the wrong region. Include an ambiguous example where no location should be assumed.
+- [Recognize a morning time range](#recognize-a-morning-time-range) in an event plan.
+- [Preserve accented place names](#preserve-accented-place-names) in research scope checks.
 - **Language support.** Review a Spanish or Urdu template in the language module. Provide a natural example, the intended meaning and a test that the selected focus still applies. Check right-to-left display for Urdu.
 - **Real-world evaluation.** Compare the same task and acceptance criteria across both workflows. Include the model, totals for both attempts, retries and whether each result met the goal. Failed attempts and extra effort are useful evidence too.
 
 Start with the fixtures in [quality.test.js](test/quality.test.js). Keep the change small, explain the user impact and include one example that would catch a regression. Please avoid duplicate reports and automated bulk edits.
+
+### Recognize a morning time range
+
+Use the event planning example with the context “Ten volunteers and one Saturday morning.” In [the evidence checks](public/evidence.js), the schedule rule looks for a literal phrase. “Saturday from 9 am to noon” currently produces a missing schedule finding.
+
+1. Add a failing test for the schedule finding in [quality.test.js](test/quality.test.js). Use “Schedule 10 volunteers on Saturday from 9 am to noon.”
+2. Recognize the explicit morning time range. Check that “Saturday evening” and “Sunday from 9 am to noon” still trigger the finding.
+3. Include an ambiguous time range that should require manual review. Keep existing weekday checks passing.
+
+### Preserve accented place names
+
+Use the research comparison example with the context “Use recent public data for São Paulo.” The current location rule fails to extract the city. A comparison about another place can pass without a location finding.
+
+1. Add tests that require “São Paulo” to be preserved in the finding title. Match a reply using the same spelling and case variants.
+2. Flag a reply that mentions only Rio de Janeiro. Include a test for “Compare the options for each year” to avoid inventing a location.
+3. Explain how the change handles Unicode and ambiguous place names. Limit the change to scope detection and its tests.
+
+### Document downstream use
+
+If you maintain a project that uses the library, see [how to share a real integration](INTEGRATIONS.md#document-real-integrations). Reports are voluntary. One verifiable link to public code is more useful than multiple reports about the same project.
 
 ## Report a problem
 
