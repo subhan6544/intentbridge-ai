@@ -5,6 +5,7 @@ import { profiles, examples } from '../public/profiles.js';
 import { enhance } from '../src/claude.js';
 import { createAppServer } from '../src/server.js';
 import { standalone } from '../src/build.js';
+import { readFile } from 'node:fs/promises';
 
 const game = {request:'Make my racing game realistic',focus:['physics']};
 const writing = {request:'Write a welcome email',focus:['warm']};
@@ -63,7 +64,7 @@ test('planned, negative and past claims have different labels and supporting quo
 test('substring lookalikes are ignored, and missing or mismatched numbers are flagged',()=>{
   const input={request:'Build an app',focus:['performance'],answers:{success:'Latency under 200 ms'}};
   const review=reviewResponse({...input,response:'Latest latency was 350 ms.'});
-  assert.equal(review.findings[0].status,'partial');
+  assert.equal(review.findings[0].status,'over-limit');
   assert.equal(review.findings.at(-1).status,'not-evidenced');
   assert.ok(review.followUp.includes('Latency under 200 ms'));
 });
@@ -134,4 +135,68 @@ test('standalone HTML is deterministic and contains its own assets',async()=>{
   assert.match(page,/function reviewResponse/);
   assert.match(page,/function drawBridge/);
   assert.doesNotMatch(page,/x-api-key/);
+  const license=await readFile(new URL('../LICENSE',import.meta.url),'utf8');
+  assert.ok(page.includes(license.trim()));
+  const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
+  assert.ok(page.includes('IntentBridge AI '+pkg.version));
+});
+
+test('a word cap in the idea or context gets the same check as a separate requirement',()=>{
+  const response='Hello and welcome to our new club. We are happy you are here.';
+  for (const brief of [{request:'Write a welcome email in under 5 words.'},
+      {...writing,answers:{context:'New readers. Under 5 words.'}},
+      {...writing,answers:{constraints:'Keep this under 5 words.'}}]) {
+    const result=reviewResponse({...brief,response});
+    assert.equal(result.findings.filter(f=>f.status==='over-limit').length,1);
+    assert.match(result.followUp,/13 words/);
+  }
+  const input={request:'Write a welcome email in under 5 words.',answers:{constraints:'Under 5 words.'}};
+  assert.equal(reviewResponse({...input,response:'Hi, glad you joined.'}).findings.filter(f=>f.status==='within-limit').length,1);
+  assert.ok(!analyze({request:'Write a story about life under 5 stars.'}).criteria.some(c=>c.explicit));
+});
+
+test('dashboard comparisons use the measured value, units and direction',()=>{
+  const check=reply=>reviewResponse({...examples[1],response:reply+' Performance tested.'}).findings[0];
+  assert.equal(check('Filter updates take 150 ms.').status,'within-limit');
+  assert.equal(check('Filter updates take 200ms.').status,'over-limit');
+  assert.equal(check('Filter updates take over 200 ms.').status,'over-limit');
+  assert.notEqual(check('Filter updates take 200 seconds.').status,'mentioned');
+  assert.notEqual(check('Filter updates will take 150 ms.').status,'within-limit');
+  assert.notEqual(check('Filter updates take 150 ms. Filter updates take 260 ms.').status,'within-limit');
+  assert.notEqual(check('The goal for filter updates is under 200 ms.').status,'within-limit');
+});
+
+test('racing review calls out missing comparisons and exceptions',()=>{
+  const brief=examples[0];
+  const result=reviewResponse({...brief,response:'I kept the existing controls and camera. I changed gravity. All tests passed except braking.'});
+  assert.ok(result.gapCount>0);
+  assert.match(result.followUp,/wet and dry/i);
+  assert.match(result.followUp,/frame rate/i);
+  assert.ok(result.findings.some(f=>f.status==='check-context' && f.excerpt.includes('except braking')));
+  const measured=reviewResponse({...brief,response:'Kept existing controls and camera. Tested braking and stopping distance on wet and dry roads. Dry: 14 m, wet: 22 m at 30 and 60 fps.'});
+  assert.equal(measured.gapCount,0);
+  assert.ok(generatePrompt({request:'Improve tire grip in my racing game.'}).focus.includes('physics'));
+  assert.ok(!generatePrompt({request:'Improve lighting in my racing game. Do not change tire grip.'}).focus.includes('physics'));
+});
+
+test('Claude review receives only an explicitly accepted revision and checks its new cap',async()=>{
+  const acceptedPrompt='Write a welcome email in under 4 words.';
+  const brief={...writing,acceptedPrompt,response:'Hello and welcome to our community.'};
+  const fetchImpl=async (url,options)=>{
+    const data=JSON.parse(JSON.parse(options.body).messages[0].content.split('Task data (JSON)\n')[1]);
+    assert.equal(data.acceptedPrompt,acceptedPrompt);
+    assert.ok(!('unexpected' in data));
+    return Response.json({content:[{type:'text',text:JSON.stringify({analysis:'Too long.',prompt:'Revise to under 4 words.'})}]});
+  };
+  const checked=await enhance('review',{...brief,unexpected:'private'},{env:fake,fetchImpl});
+  assert.ok(checked.findings.some(f=>f.status==='over-limit'));
+  assert.throws(()=>reviewResponse({...brief,acceptedPrompt:'x'.repeat(32001)}),/too long/);
+});
+
+test('an incompatible or missing cap cannot silently replace a local draft or correction',async()=>{
+  const brief={...writing,answers:{constraints:'Under 5 words.'},response:'Hello new readers.'};
+  for (const action of ['prompt','review']) for (const prompt of ['Write a 100-word email.','Write under 50 words.','Write a long email.']) {
+    const fetchImpl=async()=>Response.json({content:[{type:'text',text:JSON.stringify({analysis:'fine',prompt})}]});
+    await assert.rejects(()=>enhance(action,brief,{env:fake,fetchImpl}),/limit/i);
+  }
 });
