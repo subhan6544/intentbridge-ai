@@ -42,6 +42,10 @@
           <div><button class="quiet compact" id="clear" data-icon="x">Clear</button><small id="characters"></small></div>
         </div>
         <fieldset><legend id="focus-title"></legend><div class="choices" id="focus"></div></fieldset>
+        <div class="guide-row">
+          <button id="guide" class="quiet" data-icon="sliders">Clarify my idea</button>
+          <button id="ai-guide" class="quiet" data-icon="spark" hidden>Ask Claude to clarify</button>
+        </div>
         <div class="field"><label for="context" id="context-label">Project context</label>
           <input id="context" maxlength="4000" autocomplete="off"></div>
         <div class="field"><label for="constraints">Requirements <span>One per line</span></label>
@@ -53,6 +57,7 @@
         <div class="settings">
           <div><label for="target">Target assistant</label><select id="target"></select></div>
           <div><label for="length">Prompt length</label><select id="length"></select></div>
+          <div><label for="language">Language</label><select id="language"></select></div>
         </div>
         <button class="secondary cloud" id="refine" data-icon="spark" hidden>Refine with Claude</button>
         <p class="error" id="input-error" role="alert" hidden></p>
@@ -82,7 +87,9 @@
           <button id="review-now" class="primary" data-icon="check">Review response</button>
           <button id="ai-review" class="secondary" data-icon="spark" hidden>Ask Claude</button>
         </div>
-        <p class="note">Local review checks wording, intent signals and simple word limits. It cannot verify that work was done.</p>
+        <p class="note">Local checks look for English wording and supported limits. They can miss paraphrases and cannot verify completed work.</p>
+        <div class="guide-row"><button id="sample-review" class="quiet" data-icon="layers">Try a sample review</button>
+          <button id="compare" class="quiet" data-icon="sliders">Compare usage</button></div>
       </div>
       <article class="panel results">
         <div class="spread"><h2>Review findings</h2><span id="gap-count"></span></div>

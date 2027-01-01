@@ -8,6 +8,10 @@ IntentBridge turns a rough request into a prompt you can use with your preferred
 
 ## Try it
 
+[Download the latest release](https://github.com/subhan6544/intentbridge-ai/releases/latest) and open the attached HTML file in a browser. The offline experience works without a server. In **Review**, select **Try a sample review** to see a racing-game answer that skips braking. The reviewer asks for wet and dry stopping distances and two frame rates. The demo uses fictional text and requires no API key.
+
+### Build from source
+
 With Node.js 22 or newer installed, download or clone the repository, then run the following in its root.
 
 ```sh
@@ -32,7 +36,7 @@ When you edit an example's idea, the builder clears untouched sample details. Yo
 
 The **Saved** tab lets you search, reopen, update, copy and delete prompts you explicitly saved. A saved entry includes the prompt, inputs and settings. The app does not save pasted replies with these drafts. Edits to an open saved prompt replace that entry when you press Save again. Use New prompt for a separate draft.
 
-## Capabilities in 0.2.0
+## Capabilities in 0.3.0
 
 | Area | What is included |
 | --- | --- |
@@ -41,6 +45,23 @@ The **Saved** tab lets you search, reopen, update, copy and delete prompts you e
 | Response review | Requirement-by-requirement checks, quoted evidence, line numbers, planned changes, possible negations, missing mentions and a follow-up prompt |
 | Portable use | Browser-based local engine, Markdown downloads and a dependency-free single-file build |
 | Optional AI | Explicit per-request Claude refinement and response assessment through the local server |
+| Guided brief | Choose **Clarify my idea** to focus the task, answer missing questions and apply only your own edits. Optional Claude clarification can identify contradictions and ask up to three targeted questions. |
+| Prompt languages | English, Spanish and Urdu, including right-to-left Urdu preview. Your own text is retained verbatim. |
+| Usage comparison | Compare recorded seconds, total tokens and replies across two attempts. All values stay in the current tab. |
+
+### Try a multilingual prompt
+
+Select **New prompt**, choose Urdu and enter “میری ریسنگ گیم کو حقیقت پسند بنائیں۔” or choose Spanish and enter “Haz mi juego de carreras más realista.” Open **Clarify my idea**, select Physics and add the engine you use. The generated instructions ask for a braking comparison in the chosen language.
+
+The interface and local evidence checks are English-based. Local mode translates the instruction templates and preserves the original words of your request. For mixed-language input or uncertain auto-detection, select the category and focus yourself.
+
+### Measure a real comparison
+
+1. Use the same task, model, settings and acceptance criteria in two separate chats. Try your original request in one and an IntentBridge prompt in the other.
+2. Record elapsed time, total input and output tokens, and reply counts until each attempt meets the same criteria. Include prompt preparation, any provider-assisted clarification and all retries. Leave unavailable measures blank.
+3. In **Review**, choose **Compare usage** and enter the paired totals. A positive reduction is shown as saved, an increase as extra. Zero baselines have no percentage. The app does not automatically observe other chats or estimate tokens from text length.
+
+One trial describes only that task. No general time or token reduction has been established.
 
 ### How to interpret findings
 
@@ -50,11 +71,13 @@ You can put simple limits such as `under 120 words` or `at most 50 words` in the
 
 For timing checks, prefer a standalone requirement such as `Latency under 200 ms`. Report the metric and value together in one sentence. Check the metric, units and any multiple measurements manually. Racing physics checks look for a wet and dry braking comparison with distances and two FPS values. A count of zero means the rules found no gaps. It cannot establish that measurements are real.
 
+Selected tasks can also flag a missing research location or source, an absent lighting comparison, trend figures, a worked example, or a plan that omits an explicit volunteer count or weekday. These are limited text checks. Confirm the meaning of matches, the quality of citations and any measurements yourself.
+
 ## Optional Claude integration
 
 The server reads `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` from the environment. Use your own model ID and keep credentials out of the repository. The example environment file is a reference. The app does not load it automatically.
 
-When both variables are set, restart the server. **Refine with Claude** and **Ask Claude** ask for confirmation before sending task content to Anthropic. The review also sends the pasted answer. Charges may apply. Never provide secrets in a prompt. Changing the brief returns to the local preview.
+When both variables are set, restart the server. **Ask Claude to clarify**, **Refine with Claude** and **Ask Claude** ask for confirmation before sending task content to Anthropic. Clarification sends the brief and local questions. It does not send the pasted answer or trial totals. Review includes the pasted answer. Charges may apply. Never provide secrets in a prompt. Changing the brief returns to the local preview.
 
 When a Claude revision is displayed, local review also checks its supported limits. Confirming a Claude review includes that revision in the request. The adapter rejects generated prompts and follow-ups that omit or change recognized word or millisecond bounds. Check the wording yourself for other changes. API clients can supply an optional `acceptedPrompt` of up to 32,000 characters for review. The total HTTP body limit still applies.
 
@@ -81,6 +104,8 @@ The provider tests use mock responses. A configured live account is required to 
 
 See [profiles](public/profiles.js) for focus IDs. Limits are 8,000 characters for requests, 4,000 per answer, 32 requirement lines, 24,000 characters per response and 180,000 bytes per HTTP body.
 
+Use the optional language field with en (default), es or ur. The analysis endpoint can return targeted questions. Display these to the user and send their answers in a new prompt request. The app never treats inferred answers as confirmed facts.
+
 ## Development
 
 - `npm test` runs engine, adapter, HTTP and packaging tests using the built-in Node test runner.
@@ -90,3 +115,5 @@ See [profiles](public/profiles.js) for focus IDs. Limits are 8,000 characters fo
 The browser and server share [one engine](public/engine.js). The [server](src/server.js) exposes an explicit list of public assets and keeps [provider credentials](src/claude.js) out of the browser. The [offline builder](src/build.js) packages the same local implementation.
 
 Feedback is welcome, particularly real examples of ambiguous prompts, missed constraints and false positives. Please remove private data before posting an [issue](https://github.com/subhan6544/intentbridge-ai/issues).
+
+**First contribution** · [See example tasks](CONTRIBUTING.md) · [Report a missed requirement](https://github.com/subhan6544/intentbridge-ai/issues/new?title=Missed%20requirement&body=Anonymized%20request%3A%0A%0ALanguage%20and%20focus%3A%0A%0AShort%20reply%3A%0A%0AExpected%20finding%3A%0A%0AActual%20finding%3A) · [Read the regression cases](test/quality.test.js)
