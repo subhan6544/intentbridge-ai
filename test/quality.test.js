@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {analyze,generatePrompt,reviewResponse,targets,lengths} from '../public/engine.js';
+import {examples,profiles} from '../public/profiles.js';
+import {compareUsage} from '../public/evidence.js';
+import {enhance} from '../src/claude.js';
+import {standalone} from '../src/build.js';
+import {createAppServer} from '../src/server.js';
+
+test('all translated profiles, focus choices, formats and detail levels produce usable prompts',()=>{
+  for (const language of ['es','ur']) for(const domain of Object.keys(profiles)) {
+    const input={request:'Keep <raw> & original.',language,domain,focus:profiles[domain].options.map(o=>o.id)};
+    for(const target of targets) for(const length of lengths) {
+      const result=generatePrompt({...input,target,length});
+      assert.equal(result.language,language);
+      assert.match(result.prompt,language==='ur'?/جواب اردو میں دیں/:/Responde en español/);
+      assert.ok(result.prompt.includes(target==='Claude'?'Keep &lt;raw&gt; &amp; original.':input.request));
+      assert.doesNotMatch(result.prompt,/undefined|\[object Object\]/);
+      assert.equal(result.sections.find(s=>s.tag==='approach').text.split('\n').length,input.focus.length);
+    }
+  }
+  assert.throws(()=>analyze({request:'A task',language:'constructor'}),/language/);
+  assert.throws(()=>analyze({request:'A task',language:['es']}),/language/);
+});
+
+test('Spanish and Urdu preserve ambiguity, then narrow racing physics without adding visuals',()=>{
+  for(const [language,request,selected,text] of [
+    ['es','Haz mi juego de carreras más realista.','Mejora la física de mi juego de carreras.',/frenado/],
+    ['ur','میری ریسنگ گیم کو حقیقت پسند بنائیں۔','میری ریسنگ گیم کی فزکس بہتر کریں۔',/بریک/]
+  ]) {
+    const vague=generatePrompt({language,request});
+    assert.equal(vague.domain,'game');
+    assert.deepEqual(vague.focus,[]);
+    assert.ok(vague.sections.some(s=>s.tag==='clarify_first'));
+    const result=generatePrompt({language,request:selected});
+    assert.deepEqual(result.focus,['physics']);
+    assert.match(result.prompt,text);
+  }
+});
+
+const cases=[
+  [3,'location','Findings compare solar and wind in Iceland. Source: a report.','Findings compare solar and wind in Pakistan. See https://example.org/research.'],
+  [3,'citation','Findings compare solar and wind in Pakistan. Source: a report.','Source: https://example.org/research'],
+  [4,'figures','The summary covers trends.','Revenue fell from 40 to 25 across two months.'],
+  [5,'lighting-test','Light and shadows look natural at 400 px.','Two lighting setups from the same camera angle produce different shadows.'],
+  [6,'worked','What next? An example and an exercise.','Example: 100 grows to 110 after one year.'],
+  [7,'people','Step one. Check the schedule with 11 volunteers.','Allocate 10 volunteers across the sites.'],
+  [7,'schedule','Step one. Check the schedule on Sunday morning.','Schedule the cleanup for Saturday morning.']
+];
+for (const [i,id,miss,hit] of cases) test(examples[i].name+' checks '+id+' against negative and positive examples',()=>{
+  const review=response=>reviewResponse({...examples[i],response});
+  const problem=review(miss);
+  const failed=problem.findings.find(f=>f.id===id);
+  assert.equal(failed.status,'not-evidenced');
+  assert.ok(problem.gapCount>0);
+  assert.ok(problem.followUp.includes(failed.instruction));
+  const evidence=review(hit).findings.find(f=>f.id===id);
+  assert.equal(evidence.status,'mentioned');
+  assert.ok(evidence.excerpt && hit.includes(evidence.excerpt));
+});
+
+test('scope checks ignore planned references and respect deselection',()=>{
+  const planned=reviewResponse({...examples[3],response:'I will compare the results for Pakistan.'});
+  assert.equal(planned.findings.find(f=>f.id==='location').status,'not-evidenced');
+  assert.ok(!reviewResponse({...examples[5],focus:[],response:'Use natural light.'}).findings.some(f=>f.id==='lighting-test'));
+});
+
+test('usage shows savings and overhead without guessing missing figures',()=>{
+  const r=compareUsage({seconds:90,tokens:200,turns:0},{seconds:60,tokens:300,turns:2});
+  assert.equal(r.seconds.percent,33.3);
+  assert.equal(r.tokens.saved,-100);
+  assert.equal(r.turns.percent,null);
+  assert.deepEqual(Object.keys(compareUsage({tokens:1},{tokens:1})),['tokens']);
+  assert.throws(()=>compareUsage({},{}));
+  for(const n of [NaN,-1,Infinity,0.5,undefined,'30']) assert.throws(()=>compareUsage({tokens:n},{tokens:3}));
+});
+
+test('Claude clarification receives only brief data and cannot choose arbitrary input fields',async()=>{
+  const input={request:'Make it better',language:'ur',response:'unrelated response',tokens:100,acceptedPrompt:'old revision'};
+  const run=clarifications=>enhance('analyze',input,{env:{ANTHROPIC_API_KEY:'mock',ANTHROPIC_MODEL:'mock'},fetchImpl:async(url,options)=>{
+    const task=JSON.parse(JSON.parse(options.body).messages[0].content.split('Task data (JSON)\n')[1]);
+    assert.equal(task.language,'ur');
+    assert.ok(task.localQuestions.length);
+    for(const key of ['response','tokens','acceptedPrompt']) assert.ok(!(key in task));
+    const text=JSON.stringify({analysis:'Clarify your goal.',clarifications});
+    return Response.json({content:[{type:'text',text}]});
+  }});
+  const question={field:'goal',question:'What should change?'};
+  const validated=await run([question]);
+  assert.deepEqual(validated.questions,[{id:'goal',question:question.question}]);
+  assert.equal(validated.answers.goal,'');
+  for(const invalid of [[question,question],[{...question,field:'request'}],[{...question,question:' '}],[null],{}]) {
+    await assert.rejects(()=>run(invalid),/invalid clarification/);
+  }
+});
+
+test('server and standalone bundle both ship the language and comparison modules',async t=>{
+  const server=createAppServer({env:{}});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const url='http://127.0.0.1:'+server.address().port;
+  for(const path of ['/languages.js','/evidence.js']) {
+    const res=await fetch(url+path);
+    assert.equal(res.status,200);
+    assert.match(res.headers.get('content-type'),/javascript/);
+  }
+  const html=await standalone();
+  assert.match(html,/function localizedSections/);
+  assert.match(html,/function compareUsage/);
+  assert.match(html,/جواب اردو میں دیں/);
+  assert.doesNotMatch(html,/^import |^export /m);
+});
