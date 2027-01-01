@@ -28,6 +28,8 @@ const statusNames = {
   'check-context':'Check wording', 'within-limit':'Within limit', 'over-limit':'Over limit'
 };
 let focusIds, category, active, toastTimer, draftId, revision = 0, demo;
+// Track sample values independently from the unsaved-edits confirmation.
+const sampleFields = new Set();
 let pending, claudeEnabled = false, saved = [];
 
 document.querySelectorAll('[data-icon]').forEach(node => node.prepend(icon(node.dataset.icon)));
@@ -118,6 +120,7 @@ function renderFocus(key, selected) {
     const on = selected.includes(option.id);
     const b = button(option.name, () => {
       demo = undefined;
+      sampleFields.delete('focus');
       focusIds = on ? selected.filter(id => id !== option.id) : [...selected,option.id];
       update();
       $('focus').querySelector('[data-id="' + option.id + '"]').focus({preventScroll:true});
@@ -191,6 +194,11 @@ function load(data={}, savedItem, navigate=true) {
   $('length').value = data.length || 'Balanced';
   draftId = savedItem?.id;
   demo = examples.includes(data) ? data : undefined;
+  sampleFields.clear();
+  if (demo) {
+    for (const field of answerFields) if (data.answers?.[field]) sampleFields.add(field);
+    if (data.focus) sampleFields.add('focus');
+  }
   update();
   if (savedItem?.mode === 'claude' && active) {
     active = {...active,mode:'claude',prompt:savedItem.prompt};
@@ -214,14 +222,21 @@ $('examples').onclick = () => dialog('Choose an example',examples.map(item => {
 }));
 $('new').onclick = () => replaceDraft(()=>{ load(); $('request').focus(); });
 $('clear').onclick = () => {
-  if (demo) load(); else { $('request').value=''; focusIds=undefined; update(); }
+  $('request').value='';
+  focusIds=undefined;
+  $('request').dispatchEvent(new Event('input'));
   $('request').focus();
 };
 for (const id of ['request','domain','target','length',...answerFields]) {
   $(id).addEventListener(['domain','target','length'].includes(id) ? 'change' : 'input', () => {
-    if (id === 'request' && demo && !($('request').value.startsWith(demo.request.slice(0,10)))) {
-      answerFields.forEach(k=>$(k).value='');
-      focusIds = undefined;
+    if (id === 'request') {
+      for (const field of sampleFields) {
+        if (field === 'focus') focusIds = undefined;
+        else $(field).value = '';
+      }
+      sampleFields.clear();
+    } else {
+      sampleFields.delete(id);
     }
     demo = undefined;
     if (id === 'domain') focusIds = undefined;
@@ -243,7 +258,9 @@ $('download').onclick = () => {
 function runReview(result) {
   if (!active) return toast('Add a request in Builder first.');
   if (!$('reply').value.trim()) { $('reply').focus(); return toast('Paste an AI response first.'); }
-  const review = result || reviewResponse({...values(),response:$('reply').value});
+  let review;
+  try { review = result || reviewResponse(reviewInput()); }
+  catch (error) { return toast(error.message); }
   const container = $('evidence');
   container.replaceChildren();
   $('gap-count').textContent = review.gapCount + (review.gapCount===1?' point to check':' points to check');
@@ -255,6 +272,7 @@ function runReview(result) {
     row.append(head);
     if (f.excerpt) row.append(el('p',f.line ? 'Line '+f.line+' · “'+f.excerpt+'”' : f.excerpt));
     else if (!f.explicit) row.append(el('p',f.check || f.instruction));
+    if (f.detail) row.append(el('p',f.detail));
     container.append(row);
   }
   $('correction').hidden=false;
@@ -344,13 +362,17 @@ $('privacy').onclick = () => dialog('Processing and privacy',[
   el('p',claudeEnabled?'Claude is available on this local server. You choose whether to send each request.':'Optional Claude actions require the local Node.js server with ANTHROPIC_API_KEY and ANTHROPIC_MODEL set.'),
   el('p','The target assistant changes the prompt format. Choosing a target never sends your text to it.')
 ]);
+function reviewInput() {
+  return {...values(),response:$('reply').value,
+    ...(active?.mode==='claude' ? {acceptedPrompt:active.prompt} : {})};
+}
 function askClaude(action) {
   const review = action==='review';
   if (review && !$('reply').value.trim()) return toast('Paste a response first.');
   const buttonId=review?'ai-review':'refine';
-  const requestBody={...values(), mode:'claude', ...(review ? {response:$('reply').value} : {})};
+  const requestBody={...(review ? reviewInput() : values()), mode:'claude'};
   dialog('Send to Anthropic?',[
-    el('p','This sends your request, settings, answers and local checks'+(review?' plus the pasted response':'')+' to Claude through your local server. API charges may apply. Remove private data before sending.'),
+    el('p','This sends your request, settings, answers and local checks'+(review?' plus the pasted response':'')+(requestBody.acceptedPrompt?' and the displayed Claude revision':'')+' to Claude through your local server. API charges may apply. Remove private data before sending.'),
     el('p','The local version will remain available if the request fails.')
   ],[button('Cancel',closeDialog),button('Send once',async()=>{
     closeDialog();
