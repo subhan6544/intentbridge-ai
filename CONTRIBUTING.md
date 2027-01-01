@@ -2,6 +2,15 @@
 
 A useful contribution starts with a user request that the current tool handles poorly.
 
+## Good first contributions
+
+- **Time expressions.** In a planning task, test “Saturday morning” against “Saturday from 9 am to noon” and “Saturday evening”. Add a positive and a negative test with your fix.
+- **Research scope.** Check a named location that includes an accent or multiple words. Preserve the exact place and flag evidence for the wrong region. Include an ambiguous example where no location should be assumed.
+- **Language support.** Review a Spanish or Urdu template in the language module. Provide a natural example, the intended meaning and a test that the selected focus still applies. Check right-to-left display for Urdu.
+- **Real-world evaluation.** Compare the same task and acceptance criteria across both workflows. Include the model, totals for both attempts, retries and whether each result met the goal. Failed attempts and extra effort are useful evidence too.
+
+Start with the fixtures in [quality.test.js](test/quality.test.js). Keep the change small, explain the user impact and include one example that would catch a regression. Please avoid duplicate reports and automated bulk edits.
+
 ## Report a problem
 
 Include a short, anonymized request, the selected category and focus, the expected result and the actual prompt or finding. For a review error, include the smallest relevant excerpt. Never submit API keys, personal conversations or proprietary work.

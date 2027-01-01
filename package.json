@@ -1,6 +1,6 @@
 {
   "name": "intentbridge-ai",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Turn vague requests into grounded prompts and review AI responses against the user's intent.",
