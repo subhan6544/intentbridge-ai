@@ -6,7 +6,7 @@ IntentBridge turns a rough request into a prompt you can use with your preferred
 
 [![Test](https://github.com/subhan6544/intentbridge-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/subhan6544/intentbridge-ai/actions/workflows/ci.yml) · [MIT license](LICENSE) · [Contributing](CONTRIBUTING.md)
 
-**For developers** · [Use the engine in another project](INTEGRATIONS.md) · [Share a public integration](INTEGRATIONS.md#document-real-integrations) · [Pick a reproducible issue](CONTRIBUTING.md#good-first-contributions)
+**For developers** · [Use the engine in another project](INTEGRATIONS.md) · [Share a public integration](https://github.com/subhan6544/intentbridge-ai/issues/new?template=integration.yml) · [Try a first contribution](CONTRIBUTING.md#good-first-contributions)
 
 ## Try it
 
@@ -123,6 +123,8 @@ Use the optional language field with en (default), es or ur. The analysis endpoi
 
 The browser and server share [one engine](public/engine.js). The [server](src/server.js) exposes an explicit list of public assets and keeps [provider credentials](src/claude.js) out of the browser. The [offline builder](src/build.js) packages the same local implementation.
 
-Feedback is welcome, particularly real examples of ambiguous prompts, missed constraints and false positives. Please remove private data before posting an [issue](https://github.com/subhan6544/intentbridge-ai/issues).
+## Help improve IntentBridge
 
-**First contribution** · [See example tasks](CONTRIBUTING.md) · [Report a missed requirement](https://github.com/subhan6544/intentbridge-ai/issues/new?title=Missed%20requirement&body=Anonymized%20request%3A%0A%0ALanguage%20and%20focus%3A%0A%0AShort%20reply%3A%0A%0AExpected%20finding%3A%0A%0AActual%20finding%3A) · [Read the regression cases](test/quality.test.js)
+- **Found a missed constraint or incorrect warning?** [Report a review error](https://github.com/subhan6544/intentbridge-ai/issues/new?template=review.yml) with a small fictional example.
+- **Tried both workflows?** [Run a paired comparison](CONTRIBUTING.md#compare-two-workflows) and share what improved or got worse.
+- **Want to contribute code?** Check [open starter issues](https://github.com/subhan6544/intentbridge-ai/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or [run a review example](CONTRIBUTING.md#reproduce-a-review-locally). No API key or dependency installation is needed.

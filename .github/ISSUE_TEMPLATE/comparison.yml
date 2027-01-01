@@ -1,0 +1,41 @@
+name: Report a paired evaluation
+description: Compare a direct request with an IntentBridge prompt on the same task.
+body:
+  - type: markdown
+    attributes:
+      value: Include failures and extra effort. Remove private material. Leave unmeasured values blank instead of estimating them.
+  - type: input
+    id: setup
+    attributes:
+      label: IntentBridge version, model and settings
+      description: Use the same model, settings, starting material and tools for both trials.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Task and acceptance criteria
+      description: Define what success means before either trial. Describe how you checked the result.
+    validations:
+      required: true
+  - type: textarea
+    id: direct
+    attributes:
+      label: Direct request
+      description: Which criteria passed? Include retries and any measured totals for time, tokens or turns.
+    validations:
+      required: true
+  - type: textarea
+    id: assisted
+    attributes:
+      label: IntentBridge prompt
+      description: Use the same criteria and units. Include clarification, review, corrections and any extra model calls in the totals.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: How to reproduce the comparison
+      description: Include the trial order, number of repetitions, measurement source and limitations. Link public test materials if available.
+    validations:
+      required: true

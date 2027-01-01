@@ -11,6 +11,26 @@ A useful contribution starts with a user request that the current tool handles p
 
 Start with the fixtures in [quality.test.js](test/quality.test.js). Keep the change small, explain the user impact and include one example that would catch a regression. Please avoid duplicate reports and automated bulk edits.
 
+### Reproduce a review locally
+
+From the repository root, start `node` with Node.js 22 or newer and paste this example. It runs the same local review logic as the browser.
+
+```js
+const { reviewResponse } = await import('./index.js');
+const plan = {
+  request: 'Help me organize a neighborhood cleanup.',
+  focus: ['plan'],
+  answers: { context: 'Ten volunteers and one Saturday morning.' }
+};
+for (const when of ['Saturday from 9 am to noon', 'Saturday 09:00–12:00', 'Sunday 09:00–12:00']) {
+  const response = 'Schedule 10 volunteers on ' + when + '.';
+  const review = reviewResponse({ ...plan, response });
+  console.log(when, review.findings.find(item => item.id === 'schedule')?.status);
+}
+```
+
+In v0.4.1 the results are `mentioned`, `not-evidenced`, `not-evidenced`. A fix for 24-hour ranges should change only the second result. To submit a fix, fork the project, add your test on a branch and open a pull request against `main`. Include the before and after results.
+
 ### Support 24-hour time ranges
 
 Use the event planning example with the context “Ten volunteers and one Saturday morning.” The [evidence checks](public/evidence.js) recognize “Saturday from 9 am to noon”. They still flag “Saturday 09:00–12:00” for review.
@@ -31,9 +51,17 @@ The location rule handles “São Paulo” and “Rio de Janeiro”. Each capita
 
 If you maintain a project that uses the library, see [how to share a real integration](INTEGRATIONS.md#document-real-integrations). Reports are voluntary. One verifiable link to public code is more useful than multiple reports about the same project.
 
+### Compare two workflows
+
+1. Choose a non-sensitive task and write down the success criteria first. For a racing game, one criterion could be a measured difference in stopping distance on wet and dry roads.
+2. Use two fresh conversations with the same model, tools, input files and settings. Try the original request in one and the IntentBridge prompt in the other. Alternate the order if you repeat the test.
+3. Check the actual result against each criterion. A reply that mentions braking does not establish that anyone ran the test.
+4. Count the entire attempt, including prompt preparation, review, corrections and retries. Compare only measurements available for both trials. Use provider-reported tokens and leave unavailable values blank.
+5. [Share the comparison](https://github.com/subhan6544/intentbridge-ai/issues/new?template=comparison.yml) with its limitations, including any extra work or failed trials. A single example only describes that task.
+
 ## Report a problem
 
-Include a short, anonymized request, the selected category and focus, the expected result and the actual prompt or finding. For a review error, include the smallest relevant excerpt. Never submit API keys, personal conversations or proprietary work.
+Use the [review error form](https://github.com/subhan6544/intentbridge-ai/issues/new?template=review.yml) or [open a different issue](https://github.com/subhan6544/intentbridge-ai/issues/new/choose). Include a short fictional request, the selected category and focus, the expected result and the actual finding. Never submit API keys, personal conversations or proprietary work.
 
 ## Work locally
 
